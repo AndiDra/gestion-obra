@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  .titulo { background: #1A1A1A; color: #ECE7E0; display: grid; grid-template-columns: 1fr auto; margin-bottom: 22px; border: 1px solid #000; }
+  .titulo > div { padding: 22px 24px; }
+  .titulo > div + div { border-left: 1px solid #3A3835; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 250px; }
+  .titulo .marca-g { display: flex; align-items: center; gap: 16px; }
+  .titulo h1 { font-size: 30px; letter-spacing: .42em; font-weight: 600; text-transform: uppercase; margin: 0; }
+  .titulo .linea { width: 64px; height: 2px; background: #C4A882; margin: 14px 0 12px; }
+  .titulo p { margin: 0; color: #B9B2A8; max-width: 62ch; }
+  .titulo small { color: #8A847C; font-size: 11px; display: block; letter-spacing: .18em; text-transform: uppercase; font-family: var(--font-tit); }
+  .titulo b { color: #ECE7E0; }
+  .titulo a { color: #6FBF96; }
+  @media (max-width: 700px) { .titulo { grid-template-columns: 1fr; } .titulo > div + div { border-left: none; border-top: 1px solid #3A3835; } }
+  .seccion { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+  .seccion h2 { font-size: 18px; }
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; margin-bottom: 26px; }
+  .tarjeta {
+    display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line);
+    padding: 12px 14px 10px; min-height: 172px;
+  }
+  a.tarjeta { cursor: pointer; }
+  a.tarjeta:hover { border-color: var(--ink); border-left-color: var(--accent); }
+  a.tarjeta:hover h3 { color: var(--accent); }
+  a.tarjeta:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .tarjeta.pend { color: var(--muted); background: var(--surface-2); border-style: dashed; border-left-style: solid; }
+  .t-cab { display: flex; justify-content: space-between; align-items: center; }
+  .t-num { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border: 2px solid currentColor; font-weight: 700; font-size: 14px; }
+  .tarjeta h3 { font-size: 19px; margin-top: 4px; }
+  .tarjeta p { margin: 0; font-size: 14px; color: var(--muted); flex: 1; }
+  .t-pie { border-top: 1px solid var(--line-2); padding-top: 7px; font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .t-pie b { color: var(--ink); }
+  .tarjeta.pend .t-pie b { color: var(--muted); }
+  .tarjetas.chicas .tarjeta { min-height: 0; }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="titulo">
+    <div>
+      <span class="cejilla">KRAST Studio · Gestión de obra</span>
+      <div class="marca-g"><span id="logo-g"></span><h1>KRAST</h1></div>
+      <div class="linea"></div>
+      <p>Del primer contacto con el cliente a la certificación: presupuesto, cómputo, compras, estructura, plan de trabajos, trámites y planos de cada vivienda.</p>
+    </div>
+    <div id="obra-actual"></div>
+  </div>
+
+  <div class="seccion"><h2>Módulos</h2><a href="ayuda.html#guia" style="font-size:14px">¿Por dónde empiezo?</a></div>
+  <div class="tarjetas" id="modulos"></div>
+
+  <div class="seccion"><h2>Ayuda</h2></div>
+  <div class="tarjetas chicas">
+    <a class="tarjeta" href="ayuda.html#mapa"><h3>Mapa del recorrido</h3><p>Cómo se conectan los módulos y qué datos pasan de uno a otro.</p></a>
+    <a class="tarjeta" href="ayuda.html#guia"><h3>Guía de uso</h3><p>Paso a paso, desde crear la obra hasta mandar los pedidos.</p></a>
+    <a class="tarjeta" href="ayuda.html#definiciones"><h3>Definiciones</h3><p>Qué significa cada término de la herramienta: insumo, receta, medición, presentación…</p></a>
+  </div>
+</main>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum;
+  G.nav('index');
+  document.getElementById('logo-g').innerHTML = G.LOGO_K(44, '#ECE7E0');
+  const cat = G.getCatalogo();
+  const id = G.getActual(), o = id ? G.getObra(id) : null;
+  const C = o ? G.calcularObra(o, cat) : null;
+
+  const DESC = {
+    catalogo: 'Insumos con presentación comercial y precio. Ítems de obra con su receta de consumos y mano de obra.',
+    presupuesto: 'Honorarios en %, tareas por etapa, materiales a comprar, adicionales, resumen y PDF para el cliente.',
+    computo: 'Planilla de locales y mediciones de cada tarea. Las cantidades pasan solas al presupuesto.',
+    compras: 'Listado de precios por proveedor, lista de compra por etapa, pedidos por WhatsApp y lo recibido.',
+    estructura: 'Predimensionado rápido de losas, vigas, columnas y bases, y planilla de hormigón y hierros.',
+    plan: 'Cronograma con gremios y dependencias, Gantt, encargos anticipados, puntos clave y flujo de fondos por quincena.',
+    tramites: 'Checklist de visados, permiso de obra, inicio, conforme a obra y final.',
+    planos: 'Listado de planos por especialidad con avance de dibujo, revisión, PDF y presentación.',
+    reuniones: 'Actas de reunión con el cliente, avance de obra y certificados.'
+  };
+  function datos(m) {
+    if (m.id === 'catalogo') {
+      const sp = cat.insumos.filter(i => N(i.precio) == null).length;
+      return [`<b>${cat.insumos.length}</b> insumos · <b>${cat.recetas.length}</b> ítems`, sp ? `${sp} sin precio` : 'Todo con precio'];
+    }
+    if (!o) return ['Sin obra abierta', ''];
+    if (m.id === 'presupuesto') return [`Total <b>${G.money(C.total)}</b>`, `${G.listObras().length} obra${G.listObras().length === 1 ? '' : 's'}`];
+    if (m.id === 'computo') {
+      let nT = 0, nM = 0; o.etapas.forEach(e => e.tareas.forEach(t => { nT++; if (t.med && t.med.length) nM++; }));
+      return [`<b>${o.locales.length}</b> locales`, `${nM} de ${nT} tareas medidas`];
+    }
+    if (m.id === 'compras') {
+      const pend = Object.keys(C.etapas.reduce((a, e) => Object.assign(a, Object.fromEntries(Object.keys(e.mat).map(k => [e.id + '|' + k, 1]))), {}))
+        .concat(o.extras.map(x => 'x|' + x.id)).filter(k => ((o.compra[k] || {}).estado || 'pendiente') === 'pendiente').length;
+      return [`<b>${cat.proveedores.length}</b> proveedores`, `${pend} ítems por pedir`];
+    }
+    if (m.id === 'plan') {
+      const P = G.calcularPlan(o, cat, C);
+      const enc = P.encargos.filter(e => e.alerta === 'vencido' || e.alerta === 'semana').length;
+      return [o.plan.inicio ? `Fin <b>${G.fechaAR(G.d2s(P.fin))}</b>` : 'Sin fecha de inicio', enc ? `${enc} encargo${enc > 1 ? 's' : ''} por hacer` : `${P.duracion} días hábiles`];
+    }
+    return ['', ''];
+  }
+  document.getElementById('modulos').innerHTML = G.MODULOS.map((m, i) => {
+    const [a, b] = m.listo ? datos(m) : ['Próximamente', ''];
+    const cuerpo = `<div class="t-cab"><span class="t-num">${i + 1}</span>${m.listo ? '<span class="chip ok">Listo</span>' : '<span class="chip">Pendiente</span>'}</div>
+      <h3>${m.t}</h3><p>${DESC[m.id] || ''}</p><div class="t-pie"><span>${a}</span><span>${b}</span></div>`;
+    return m.listo ? `<a class="tarjeta" href="${m.href}">${cuerpo}</a>` : `<div class="tarjeta pend" aria-disabled="true">${cuerpo}</div>`;
+  }).join('');
+
+  const el = document.getElementById('obra-actual');
+  el.innerHTML = o
+    ? `<small>Obra abierta</small><b style="font-size:16px">${esc(o.nombre)}</b><span style="font-size:22px;font-weight:600;font-family:var(--font-tit);color:#ECE7E0">${G.money(C.total)}</span><a href="presupuesto.html" style="font-size:14px">Ir al presupuesto</a>`
+    : `<small>Sin obra abierta</small><a class="btn pri" href="presupuesto.html" style="margin-top:6px">Crear la primera obra</a>`;
+})();
+</script>
+</body>
+</html>

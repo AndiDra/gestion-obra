@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómputo | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  .cmp { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+  .cmp aside { position: sticky; top: calc(var(--nav-h, 46px) + 10px); }
+  @media (max-width: 1050px) { .cmp { grid-template-columns: 1fr; } .cmp aside { position: static; order: -1; } }
+  /* Instalaciones */
+  .inst { background: var(--surface); border: 1px solid var(--line); margin-bottom: 12px; }
+  .inst-cab { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 2px solid var(--ink); }
+  .inst-cab h3 { flex: 1 1 160px; }
+  .bocas { display: flex; gap: 6px; flex-wrap: wrap; }
+  .inst-gen { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line-2); font-size: 14px; align-items: center; }
+  .inst-gen label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .inst-gen .in { width: 70px; border-color: var(--line); }
+  .inst .pie { padding: 6px 12px; display: flex; gap: 8px; align-items: center; }
+  .inst .pie select { width: auto; border-color: var(--line); background: var(--surface); }
+  .inst tr.ok td { color: var(--muted); }
+  .resumen-inst { display: flex; flex-wrap: wrap; border: 2px solid var(--ink); background: var(--surface); margin-bottom: 14px; }
+  .resumen-inst > div { padding: 8px 14px; border-right: 1px solid var(--line); }
+  .resumen-inst small { display: block; color: var(--muted); font-size: 12px; }
+  .resumen-inst b { font-size: 18px; }
+  #sel-obra { width: auto; min-width: 220px; border-color: var(--line); background: var(--surface); font-weight: 700; }
+  .herr { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .herr .in { border-color: var(--line); background: var(--surface); width: auto; min-width: 200px; padding: 5px 8px; }
+
+  /* Locales */
+  #t-loc td.c-nom { width: 22%; }
+  #t-loc td.c-n { width: 8%; }
+  .calc { color: var(--muted); }
+
+  /* Etapas y tareas */
+  .et-cab { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; }
+  .et-cab:first-child { margin-top: 0; }
+  .et-num { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border: 2px solid var(--ink); font-weight: 700; }
+  .et-cab h2 { flex: 1; }
+  .ct { background: var(--surface); border: 1px solid var(--line); margin-bottom: 10px; }
+  .ct-cab { display: grid; grid-template-columns: auto minmax(160px, 1.3fr) minmax(160px, 1fr) 70px auto; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 2px solid var(--ink); }
+  .ct-cab .cod { font-weight: 700; color: var(--muted); padding: 0 4px; }
+  .ct-cab .in.desc { font-weight: 700; }
+  .ct-total { font-weight: 700; text-align: right; white-space: nowrap; min-width: 120px; padding-right: 4px; }
+  .ct-total small { font-weight: 400; color: var(--muted); display: block; font-size: 11px; }
+  .ct table.grid { font-size: 13.5px; }
+  .ct table.grid td.c-d { width: 28%; }
+  .ct table.grid td.c-loc { width: 17%; }
+  .ct table.grid td.c-med { width: 15%; }
+  .ct table.grid td.c-v { width: 7%; }
+  .ct table.grid td.c-dim { width: 8%; }
+  .ct .manual { padding: 10px 12px; color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ct .pie { padding: 6px 8px; display: flex; gap: 8px; align-items: center; }
+  .neg td { color: var(--danger); }
+  .neg .in { color: var(--danger); }
+  @media (max-width: 760px) { .ct-cab { grid-template-columns: auto 1fr; } .ct-cab .ct-total { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">Obra</span>
+      <h1>Cómputo</h1>
+      <p>Planilla de locales y mediciones de cada tarea. Las cantidades pasan solas al presupuesto, y de ahí a los materiales.</p>
+    </div>
+  </div>
+
+  <div class="barra">
+    <label class="muted" for="sel-obra" style="font-size:13px">Obra</label>
+    <select class="in" id="sel-obra"></select>
+    <span class="sep"></span>
+    <button class="btn" data-act="abrir">Abrir archivo…</button>
+    <button class="btn pri" data-act="guardar">Guardar</button>
+    <button class="btn" data-act="guardar-como">Guardar como…</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="pdf">Exportar PDF</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <div class="cmp">
+    <div>
+      <nav class="tabs" id="tabs"></nav>
+      <div id="herr"></div>
+      <div id="contenido"></div>
+    </div>
+    <aside class="rotulo" id="rotulo" aria-label="Resumen del cómputo"></aside>
+  </div>
+</main>
+
+<datalist id="dl-unidades"><option value="m2"><option value="m3"><option value="ml"><option value="un"><option value="kg"><option value="gl"><option value="mes"><option value="día"><option value="h"></datalist>
+
+<dialog id="dlg-pdf" aria-labelledby="pdf-titulo" style="max-width:520px">
+  <div class="dlg-cab"><h3 id="pdf-titulo">Exportar planilla de cómputo</h3><button class="ico" id="pdf-x" aria-label="Cerrar">×</button></div>
+  <div class="dlg-cuerpo">
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Se abre el diálogo de impresión: elegí <b>Guardar como PDF</b>. Formato A4, Calibri.</p>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-loc" checked> Planilla de locales</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-med" checked> Detalle de mediciones de cada tarea</label>
+  </div>
+  <div class="dlg-pie"><button class="btn" id="pdf-cancelar">Cancelar</button><button class="btn pri" id="pdf-ok">Exportar</button></div>
+</dialog>
+
+<div id="print"></div>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum, $ = s => document.querySelector(s);
+  let cat = G.getCatalogo();
+  let obra = null, C = null, tab = 'tareas';
+  let filtro = '', estadoFiltro = '';
+  const clave = () => 'obra:' + obra.id;
+
+  G.nav('computo');
+  {
+    const id = G.getActual();
+    obra = id ? G.getObra(id) : null;
+    if (!obra) { const l = G.listObras(); if (l.length) obra = G.getObra(l[0].id); }
+    if (!obra) { obra = G.nuevaObra('Obra nueva'); G.setObra(obra); }
+    G.setActual(obra.id);
+  }
+
+  /* ---------- Ayudas ---------- */
+  const etapa = id => obra.etapas.find(e => e.id === id);
+  const tarea = (eid, tid) => { const e = etapa(eid); return e && e.tareas.find(t => t.id === tid); };
+  const receta = id => cat.recetas.find(r => r.id === id);
+  function calcular() { C = G.calcularObra(obra, cat); }
+  function guardarLocal() { G.setObra(obra); G.setSucio(clave(), true); }
+  function mover(arr, id, d) { const i = arr.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  const btnIco = (act, ico, label, cls = '') => `<button class="ico ${cls}" data-act="${act}" title="${label}" aria-label="${label}" tabindex="-1">${G.ICO[ico]}</button>`;
+  const filaVacia = (h) => ({ d: '', loc: null, med: null, n: 1, l: null, a: null, h: h == null ? null : h });
+  function opcionesRecetas(selId) {
+    let h = '<option value="">Sin ítem del catálogo</option>';
+    const rubIds = new Set(cat.rubros.map(r => r.id));
+    const grupos = cat.rubros.map(r => [r.nombre, cat.recetas.filter(x => x.rubro === r.id)]);
+    grupos.push(['Sin rubro', cat.recetas.filter(x => !rubIds.has(x.rubro))]);
+    grupos.forEach(([n, rs]) => {
+      if (!rs.length) return;
+      h += `<optgroup label="${esc(n)}">` + rs.map(r => `<option value="${r.id}"${r.id === selId ? ' selected' : ''}>${esc(r.nombre)} (${esc(G.u(r.unidad))})</option>`).join('') + '</optgroup>';
+    });
+    if (selId && !receta(selId)) h += `<option value="${esc(selId)}" selected>(ítem eliminado del catálogo)</option>`;
+    return h;
+  }
+  function medidaSugerida(t) {
+    const u = t.unidad, r = receta(t.receta), rub = r ? r.rubro : '';
+    if (u === 'un') return rub === 'r14' ? 'agua' : rub === 'r16' ? 'gas' : 'elec';
+    return u === 'm3' ? 'vol' : u === 'ml' ? 'perim' : 'piso';
+  }
+
+  /* ---------- Render ---------- */
+  function render() { calcular(); renderBarra(); renderTabs(); renderHerr(); renderTab(); renderRotulo(); }
+  function renderBarra() {
+    $('#sel-obra').innerHTML = G.listObras().map(o => `<option value="${o.id}"${o.id === obra.id ? ' selected' : ''}>${esc(o.nombre)}</option>`).join('');
+    const a = G.getArchivo(clave()), s = G.esSucio(clave());
+    $('#estado').innerHTML = `<span class="punto${s ? ' sucio' : ''}"></span>${s ? 'Cambios sin guardar en archivo' : 'Guardado'}${a ? ' · ' + esc(a) : ' · sin archivo'}`;
+  }
+  function renderTabs() {
+    const nT = obra.etapas.reduce((s, e) => s + e.tareas.length, 0);
+    const nA = obra.locales.reduce((s, l) => s + l.art.length, 0);
+    const t = [['locales', 'Planilla de locales', obra.locales.length], ['inst', 'Instalaciones por local', nA], ['tareas', 'Mediciones por tarea', nT]];
+    $('#tabs').innerHTML = t.map(([id, n, c]) => `<button data-act="tab:${id}" class="${tab === id ? 'activo' : ''}">${n}<span class="cuenta">${c}</span></button>`).join('');
+  }
+  let herrTab = null;
+  function renderHerr() {
+    if (herrTab === tab) return; herrTab = tab;   // la barra de búsqueda no se redibuja mientras escribís
+    $('#herr').innerHTML = tab === 'tareas'
+      ? `<div class="herr">
+          <input class="in" type="search" id="f-txt" placeholder="Buscar tarea…" value="${esc(filtro)}" aria-label="Buscar tarea">
+          <select class="in" id="f-est" aria-label="Filtrar tareas">
+            <option value="">Todas las tareas</option>
+            <option value="med"${estadoFiltro === 'med' ? ' selected' : ''}>Con mediciones</option>
+            <option value="man"${estadoFiltro === 'man' ? ' selected' : ''}>Cantidad cargada a mano</option>
+            <option value="cero"${estadoFiltro === 'cero' ? ' selected' : ''}>Sin cantidad</option>
+          </select>
+          <span class="muted" style="font-size:13px">Veces negativas descuentan (aberturas, vacíos).</span>
+        </div>`
+      : '';
+  }
+  function renderTab() { $('#contenido').innerHTML = tab === 'locales' ? vistaLocales() : tab === 'inst' ? vistaInst() : vistaTareas(); }
+
+  /* ---------- Instalaciones por local ---------- */
+  const bocasTxt = a => [['af', 'agua fría'], ['ac', 'agua caliente'], ['de', 'desagüe'], ['el', 'eléctrica'], ['gs', 'gas']].filter(([k]) => a[k]).map(([k, n]) => `${n}${a[k] > 1 ? ' ×' + a[k] : ''}`).join(', ');
+  function chipsBocas(c) {
+    return `<span class="bocas"><span class="chip">Agua ${c.agua}</span><span class="chip">Desagüe ${c.desague}</span><span class="chip">Eléctricas ${c.elec}</span><span class="chip">Gas ${c.gas}</span></span>`;
+  }
+  function vistaInst() {
+    if (!obra.locales.length) return '<div class="vacio bloque">Primero cargá los locales en la Planilla de locales.</div>';
+    const tot = { agua: 0, desague: 0, elec: 0, gas: 0 }; let nArt = 0, nOk = 0;
+    const cards = obra.locales.map(l => {
+      const c = C.locs[l.id]; ['agua', 'desague', 'elec', 'gas'].forEach(k => tot[k] += c[k]);
+      const filas = l.art.map((x, i) => {
+        const a = G.ART[x.a] || { t: '(artefacto desconocido)' }; nArt++; if (x.ok) nOk++;
+        const b = `ia:${l.id}:${i}`;
+        return `<tr class="${x.ok ? 'ok' : ''}">
+          <td style="width:30%"><select class="in" data-k="${b}:a" aria-label="Artefacto">${G.ARTEFACTOS.map(o => `<option value="${o.id}"${o.id === x.a ? ' selected' : ''}>${esc(o.t)}</option>`).join('')}</select></td>
+          <td style="width:9%"><input class="in num" inputmode="decimal" data-k="${b}:n" value="${G.inNum(x.n)}" placeholder="1" aria-label="Cantidad"></td>
+          <td class="fijo">${esc(bocasTxt(a))}${a.nota ? `<span class="muted" style="display:block;font-size:12px">${esc(a.nota)}</span>` : ''}</td>
+          <td class="fijo" style="white-space:nowrap"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-k="${b}:ok"${x.ok ? ' checked' : ''}> Verificado antes de tapar</label></td>
+          <td class="acciones">${btnIco(`del-ia:${l.id}:${i}`, 'borrar', 'Quitar artefacto', 'peligro')}</td></tr>`;
+      }).join('');
+      return `<section class="inst">
+        <div class="inst-cab"><h3>${esc(l.nombre || 'Local sin nombre')}</h3>${chipsBocas(c)}</div>
+        <div class="inst-gen">
+          <label>Bocas de luz <input class="in num" inputmode="decimal" data-k="l:${l.id}:luz" value="${G.inNum(l.luz)}" placeholder="0"></label>
+          <label>Tomas generales <input class="in num" inputmode="decimal" data-k="l:${l.id}:tomas" value="${G.inNum(l.tomas)}" placeholder="0"></label>
+        </div>
+        ${filas ? `<div class="tabla-wrap" style="border:none"><table class="grid"><thead><tr><th>Artefacto</th><th class="num">Cant.</th><th>Bocas que necesita</th><th>Control</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>` : ''}
+        <div class="pie"><select class="in" data-k="add-ia:${l.id}" aria-label="Agregar artefacto a ${esc(l.nombre)}"><option value="">Agregar artefacto…</option>${G.ARTEFACTOS.map(o => `<option value="${o.id}">${esc(o.t)}</option>`).join('')}</select></div>
+      </section>`;
+    }).join('');
+    return `<div class="resumen-inst">
+        <div><small>Bocas de agua</small><b>${tot.agua}</b></div><div><small>Bocas de desagüe</small><b>${tot.desague}</b></div>
+        <div><small>Bocas eléctricas</small><b>${tot.elec}</b></div><div><small>Bocas de gas</small><b>${tot.gas}</b></div>
+        <div><small>Artefactos verificados</small><b>${nOk} de ${nArt}</b></div></div>
+      ${cards}
+      <p class="muted" style="font-size:13px;max-width:85ch">Estas bocas se pueden usar como cantidad en las mediciones de una tarea: elegí el local y la medida "Bocas de agua", "Bocas eléctricas", etc. El control "Verificado antes de tapar" también aparece en Plan de trabajos › Puntos clave.</p>`;
+  }
+
+  /* ---------- Locales ---------- */
+  function vistaLocales() {
+    const L = C.locs;
+    let tot = { piso: 0, muros: 0, perim: 0, vol: 0 };
+    const filas = obra.locales.map((l, i) => {
+      const c = L[l.id]; tot.piso += c.piso; tot.muros += c.muros; tot.perim += c.perim; tot.vol += c.vol;
+      const base = 'l:' + l.id;
+      const auto = { sup: N(l.l) != null && N(l.a) != null ? N(l.l) * N(l.a) : null, per: N(l.l) != null && N(l.a) != null ? 2 * (N(l.l) + N(l.a)) : null };
+      return `<tr>
+        <td class="cod">${i + 1}</td>
+        <td class="c-nom"><input class="in" data-k="${base}:nombre" value="${esc(l.nombre)}" placeholder="Ej. Baño" aria-label="Local"></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:l" value="${G.inNum(l.l)}" aria-label="Largo"></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:a" value="${G.inNum(l.a)}" aria-label="Ancho"></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:h" value="${G.inNum(l.h)}" aria-label="Alto"></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:sup" value="${G.inNum(l.sup)}" placeholder="${auto.sup != null ? G.inNum(Math.round(auto.sup * 100) / 100) : ''}" aria-label="Superficie de piso" title="Vacío: largo × ancho. Cargala a mano si el local no es rectangular."></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:per" value="${G.inNum(l.per)}" placeholder="${auto.per != null ? G.inNum(Math.round(auto.per * 100) / 100) : ''}" aria-label="Perímetro" title="Vacío: 2 × (largo + ancho)."></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${base}:ab" value="${G.inNum(l.ab)}" placeholder="0" aria-label="Aberturas a descontar" title="m² de puertas y ventanas a descontar de los muros"></td>
+        <td class="num fijo">${G.fmtQ(c.muros, 2)}</td>
+        <td class="num fijo calc">${G.fmtQ(c.vol, 2)}</td>
+        <td class="acciones">${btnIco('up-l:' + l.id, 'arriba', 'Subir')}${btnIco('down-l:' + l.id, 'abajo', 'Bajar')}${btnIco('dup-l:' + l.id, 'copiar', 'Duplicar local')}${btnIco('del-l:' + l.id, 'borrar', 'Eliminar local', 'peligro')}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="tabla-wrap"><table class="grid" id="t-loc">
+      <thead><tr><th>Nº</th><th>Local</th><th class="num">Largo</th><th class="num">Ancho</th><th class="num">Alto</th>
+        <th class="num">Sup. piso m²</th><th class="num">Perímetro ml</th><th class="num">Aberturas m²</th><th class="num">Muros netos m²</th><th class="num">Volumen m³</th><th></th></tr></thead>
+      <tbody>${filas || '<tr><td colspan="11" class="vacio">Sin locales. Cargá cada ambiente con sus medidas interiores.</td></tr>'}</tbody>
+      <tfoot>
+        ${obra.locales.length ? `<tr class="total"><td colspan="5">Totales</td><td class="num">${G.fmtQ(tot.piso, 2)}</td><td class="num">${G.fmtQ(tot.perim, 2)}</td><td></td><td class="num">${G.fmtQ(tot.muros, 2)}</td><td class="num">${G.fmtQ(tot.vol, 2)}</td><td></td></tr>` : ''}
+        <tr><td colspan="11"><button class="btn chico" data-act="add-l">Agregar local</button>
+          ${obra.locales.length ? `<button class="btn chico" data-act="usar-sup" style="margin-left:6px">Usar ${G.fmtQ(tot.piso, 2)} m² como superficie de la obra</button>` : ''}</td></tr>
+      </tfoot></table></div>
+      <p class="muted" style="font-size:13px;max-width:80ch">Medidas interiores en metros. Superficie y perímetro se calculan con largo × ancho; si el local no es rectangular, escribilos a mano. Muros netos = perímetro × alto − aberturas. En las mediciones de cada tarea podés usar cualquiera de estos valores.</p>`;
+  }
+
+  /* ---------- Mediciones por tarea ---------- */
+  function pasaFiltro(t, ct) {
+    const f = filtro.trim().toLowerCase();
+    if (f && !((t.desc || '') + ' ' + ((ct.receta && ct.receta.nombre) || '')).toLowerCase().includes(f)) return false;
+    const conMed = t.med && t.med.length;
+    if (estadoFiltro === 'med' && !conMed) return false;
+    if (estadoFiltro === 'man' && (conMed || !ct.cant)) return false;
+    if (estadoFiltro === 'cero' && ct.cant) return false;
+    return true;
+  }
+  function vistaTareas() {
+    if (!obra.etapas.length) return '<div class="vacio bloque">La obra no tiene etapas. Creálas en Presupuesto.</div>';
+    let h = '', visibles = 0;
+    obra.etapas.forEach((e, ei) => {
+      const ce = C.etapas[ei];
+      const tareas = e.tareas.map((t, ti) => [t, ce.tareas[ti]]).filter(([t, ct]) => pasaFiltro(t, ct));
+      if ((filtro || estadoFiltro) && !tareas.length) return;
+      visibles += tareas.length;
+      h += `<div class="et-cab"><span class="et-num">${ei + 1}</span><h2>${esc(e.nombre)}</h2>
+        <button class="btn chico" data-act="add-t:${e.id}">Agregar tarea</button></div>`;
+      h += tareas.map(([t, ct]) => tarjetaTarea(e, t, ct)).join('') ||
+        '<div class="vacio" style="padding:12px">Sin tareas en esta etapa.</div>';
+    });
+    if ((filtro || estadoFiltro) && !visibles) h = '<div class="vacio bloque">Ninguna tarea coincide con el filtro.</div>';
+    return h;
+  }
+  function tarjetaTarea(e, t, ct) {
+    const base = `t:${e.id}:${t.id}`, conMed = t.med && t.med.length;
+    const u = G.u(t.unidad);
+    let cuerpo;
+    if (conMed) {
+      cuerpo = `<div class="tabla-wrap" style="border:none"><table class="grid">
+        <thead><tr><th>Descripción</th><th>Local</th><th>Medida</th><th class="num">Veces</th><th class="num">Largo</th><th class="num">Ancho</th><th class="num">Alto</th><th class="num">Parcial</th><th></th></tr></thead>
+        <tbody>${t.med.map((m, i) => filaMed(e, t, m, i)).join('')}</tbody></table></div>
+        <div class="pie"><button class="btn chico" data-act="add-m:${e.id}:${t.id}">Agregar medición</button></div>`;
+    } else {
+      cuerpo = `<div class="manual"><span>${ct.cant ? `Cantidad cargada a mano: <b style="color:var(--ink)">${G.fmtQ(ct.cant, 3)} ${esc(u)}</b>` : 'Sin cantidad'}</span>
+        <button class="btn chico" data-act="add-m:${e.id}:${t.id}">Medir esta tarea</button></div>`;
+    }
+    return `<section class="ct">
+      <div class="ct-cab">
+        <span class="cod">${ct.codigo}</span>
+        <input class="in desc" data-k="${base}:desc" value="${esc(t.desc)}" placeholder="Descripción de la tarea" aria-label="Tarea">
+        <select class="in" data-k="${base}:receta" aria-label="Ítem del catálogo">${opcionesRecetas(t.receta)}</select>
+        <input class="in" list="dl-unidades" data-k="${base}:unidad" value="${esc(t.unidad)}" aria-label="Unidad">
+        <span class="ct-total">${G.fmtQ(ct.cant, 2)} ${esc(u)}<small>${conMed ? t.med.length + ' medición' + (t.med.length > 1 ? 'es' : '') : 'cantidad manual'}</small></span>
+      </div>${cuerpo}</section>`;
+  }
+  function filaMed(e, t, m, i) {
+    const b = `m:${e.id}:${t.id}:${i}`;
+    const par = G.parcialMedicion(m, C.locs);
+    const conLoc = !!m.loc;
+    const medU = conLoc ? G.MEDIDAS[m.med || 'piso'].u : null;
+    const difU = conLoc && ['m2', 'm3', 'ml', 'un'].includes(t.unidad) && medU !== t.unidad;
+    const locOpts = '<option value="">Medida directa</option>' + obra.locales.map(l => `<option value="${l.id}"${l.id === m.loc ? ' selected' : ''}>${esc(l.nombre || 'Local sin nombre')}</option>`).join('')
+      + (conLoc && !C.locs[m.loc] ? `<option value="${esc(m.loc)}" selected>(local eliminado)</option>` : '');
+    const medOpts = Object.entries(G.MEDIDAS).map(([k, v]) => `<option value="${k}"${(m.med || 'piso') === k ? ' selected' : ''}>${v.t}</option>`).join('');
+    const dim = f => conLoc ? '<td class="num fijo muted">—</td>' : `<td class="c-dim"><input class="in num" inputmode="decimal" data-k="${b}:${f}" value="${G.inNum(m[f])}" aria-label="${{ l: 'Largo', a: 'Ancho', h: 'Alto' }[f]}"></td>`;
+    return `<tr class="${par < 0 ? 'neg' : ''}">
+      <td class="c-d"><input class="in" data-k="${b}:d" value="${esc(m.d)}" placeholder="Ej. muro norte" aria-label="Descripción"></td>
+      <td class="c-loc"><select class="in" data-k="${b}:loc" aria-label="Local">${locOpts}</select></td>
+      <td class="c-med">${conLoc ? `<select class="in" data-k="${b}:med" aria-label="Medida del local">${medOpts}</select>` : '<span class="muted" style="font-size:12px;padding:0 6px">—</span>'}</td>
+      <td class="c-v"><input class="in num" inputmode="decimal" data-k="${b}:n" value="${G.inNum(m.n)}" placeholder="1" aria-label="Veces"></td>
+      ${dim('l')}${dim('a')}${dim('h')}
+      <td class="num fijo">${G.fmtQ(par, 3)}${difU ? ` <span class="chip marca" title="La medida está en ${G.u(medU)} y la tarea en ${G.u(t.unidad)}">${G.u(medU)}</span>` : ''}</td>
+      <td class="acciones">${btnIco(`dup-m:${e.id}:${t.id}:${i}`, 'copiar', 'Duplicar fila')}${btnIco(`del-m:${e.id}:${t.id}:${i}`, 'borrar', 'Quitar fila', 'peligro')}</td>
+    </tr>`;
+  }
+
+  /* ---------- Rótulo ---------- */
+  function renderRotulo() {
+    let nT = 0, nMed = 0, nMan = 0, nCero = 0;
+    obra.etapas.forEach((e, ei) => e.tareas.forEach((t, ti) => {
+      nT++; const ct = C.etapas[ei].tareas[ti];
+      if (t.med && t.med.length) nMed++; else if (ct.cant) nMan++;
+      if (!ct.cant) nCero++;
+    }));
+    const L = Object.values(C.locs), piso = L.reduce((s, l) => s + l.piso, 0);
+    $('#rotulo').innerHTML = `
+      <div class="rot-cab"><span class="muted" style="font-size:12px">Cómputo</span><b>${esc(obra.nombre)}</b>${obra.cliente ? `<span class="muted">${esc(obra.cliente)}</span>` : ''}</div>
+      <div class="rot-par"><div><small>Locales</small>${obra.locales.length}</div><div><small>Sup. útil</small>${G.fmtQ(piso, 2)} m²</div></div>
+      <div class="rot-par"><div><small>Sup. de la obra</small>${C.sup ? G.fmtQ(C.sup, 2) + ' m²' : '—'}</div><div><small>Tareas</small>${nT}</div></div>
+      <div class="rot-fila"><span>Con mediciones</span><span>${nMed}</span></div>
+      <div class="rot-fila"><span>Cantidad a mano</span><span>${nMan}</span></div>
+      <div class="rot-fila fuerte"><span>Sin cantidad</span><span>${nCero}</span></div>
+      <div class="rot-total"><span>Total del presupuesto</span><b>${G.money(C.total)}</b></div>
+      <div class="rot-avisos"><a href="presupuesto.html">Ver presupuesto</a></div>`;
+  }
+
+  /* ---------- Edición ---------- */
+  let pendiente = false;
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(() => {
+      pendiente = false;
+      const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+      render();
+      if (k) { const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); }
+    }, 0);
+  }
+  function aplicar(k, v) {
+    const p = k.split(':');
+    if (p[0] === 'l') {
+      const l = obra.locales.find(x => x.id === p[1]); if (!l) return;
+      l[p[2]] = p[2] === 'nombre' ? v : N(v);
+    } else if (p[0] === 'ia') {
+      const l = obra.locales.find(x => x.id === p[1]); const x = l && l.art[+p[2]]; if (!x) return;
+      if (p[3] === 'ok') x.ok = v === true; else if (p[3] === 'n') x.n = N(v); else x.a = v;
+    } else if (p[0] === 'add-ia') {
+      const l = obra.locales.find(x => x.id === p[1]); if (!l || !v) return;
+      l.art.push({ id: G.uid('ia'), a: v, n: 1, ok: false });
+    } else if (p[0] === 't') {
+      const t = tarea(p[1], p[2]); if (!t) return;
+      if (p[3] === 'receta') { t.receta = v || null; const r = receta(v); if (r) { if (!t.desc) t.desc = r.nombre; t.unidad = r.unidad; } }
+      else t[p[3]] = v;
+    } else if (p[0] === 'm') {
+      const t = tarea(p[1], p[2]); if (!t || !t.med) return;
+      const m = t.med[+p[3]]; if (!m) return;
+      const f = p[4];
+      if (f === 'd') m.d = v;
+      else if (f === 'loc') {
+        m.loc = v || null;
+        if (m.loc) { m.med = m.med || medidaSugerida(t); const l = obra.locales.find(x => x.id === m.loc); if (l && !m.d) m.d = l.nombre; }
+        else m.med = null;
+      }
+      else if (f === 'med') m.med = v;
+      else m[f] = N(v);
+    }
+    guardarLocal(); programar();
+  }
+  function enfocar(sel) { setTimeout(() => { const n = document.querySelector(sel); if (n) { n.focus(); n.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); }
+
+  async function accion(a) {
+    const p = a.split(':'), act = p[0];
+    switch (act) {
+      case 'tab': tab = p[1]; render(); return;
+      case 'del-ia': { const l = obra.locales.find(x => x.id === p[1]); if (l) l.art.splice(+p[2], 1); break; }
+      case 'add-l': {
+        const ult = obra.locales[obra.locales.length - 1];
+        const l = { id: G.uid('l'), nombre: '', l: null, a: null, h: ult ? ult.h : 2.6, sup: null, per: null, ab: null, luz: null, tomas: null, art: [] };
+        obra.locales.push(l); guardarLocal(); render(); enfocar(`[data-k="l:${l.id}:nombre"]`); return;
+      }
+      case 'dup-l': {
+        const i = obra.locales.findIndex(x => x.id === p[1]); const c = G.clone(obra.locales[i]);
+        c.id = G.uid('l'); c.nombre = (c.nombre || 'Local') + ' (copia)'; obra.locales.splice(i + 1, 0, c); break;
+      }
+      case 'up-l': mover(obra.locales, p[1], -1); break;
+      case 'down-l': mover(obra.locales, p[1], 1); break;
+      case 'del-l': {
+        const l = obra.locales.find(x => x.id === p[1]);
+        let usos = 0; obra.etapas.forEach(e => e.tareas.forEach(t => (t.med || []).forEach(m => { if (m.loc === l.id) usos++; })));
+        if (!confirm(usos ? `"${l.nombre || 'Este local'}" se usa en ${usos} medición(es). Si lo eliminás, esas filas quedan en 0. ¿Eliminar?` : `¿Eliminar "${l.nombre || 'el local'}"?`)) return;
+        obra.locales = obra.locales.filter(x => x !== l); break;
+      }
+      case 'usar-sup': {
+        const s = Object.values(C.locs).reduce((a, l) => a + l.piso, 0);
+        obra.superficie = Math.round(s * 100) / 100; G.toast(`Superficie de la obra: ${G.fmtQ(obra.superficie, 2)} m²`); break;
+      }
+      case 'add-t': {
+        const e = etapa(p[1]); const t = { id: G.uid('t'), desc: '', receta: null, unidad: 'm2', cant: null, pu: null, pct: null, med: [filaVacia()] };
+        e.tareas.push(t); filtro = ''; estadoFiltro = ''; herrTab = null; guardarLocal(); render(); enfocar(`[data-k="t:${e.id}:${t.id}:desc"]`); return;
+      }
+      case 'add-m': {
+        const t = tarea(p[1], p[2]);
+        if (!t.med || !t.med.length) {
+          const cant = N(t.cant);
+          t.med = [cant ? Object.assign(filaVacia(), { d: 'Cantidad cargada a mano', l: cant }) : filaVacia()];
+          if (cant) t.cant = null;
+        } else {
+          const ult = t.med[t.med.length - 1];
+          t.med.push(filaVacia(ult && !ult.loc ? ult.h : null));
+        }
+        guardarLocal(); render(); enfocar(`[data-k="m:${p[1]}:${p[2]}:${t.med.length - 1}:d"]`); return;
+      }
+      case 'dup-m': { const t = tarea(p[1], p[2]); t.med.splice(+p[3] + 1, 0, G.clone(t.med[+p[3]])); break; }
+      case 'del-m': {
+        const t = tarea(p[1], p[2]); t.med.splice(+p[3], 1);
+        if (!t.med.length) { t.med = null; t.cant = null; }
+        break;
+      }
+      case 'abrir': {
+        try {
+          const r = await G.abrirArchivo(); if (!r) return;
+          if (r.data.tipo !== 'obra') { G.toast('Ese archivo no es una obra de Gestión de obra.', 'error'); return; }
+          const o = G.normalizarObra(r.data); if (!o.id) o.id = G.uid('obra');
+          if (G.getObra(o.id) && G.esSucio('obra:' + o.id) && !confirm(`"${o.nombre}" ya está abierta con cambios sin guardar. ¿Reemplazarla por la del archivo?`)) return;
+          G.setObra(o); await G.recordarArchivo('obra:' + o.id, r.handle, r.nombre);
+          obra = o; G.setActual(o.id); render(); G.toast('Obra abierta: ' + r.nombre);
+        } catch (e) { G.toast(e.message || 'No se pudo abrir el archivo.', 'error'); }
+        return;
+      }
+      case 'guardar': case 'guardar-como': {
+        try {
+          G.setObra(obra);
+          const n = await G.guardarArchivo(clave(), obra, G.slug(obra.nombre) + '.json', { como: act === 'guardar-como' });
+          if (n) { renderBarra(); G.toast('Obra guardada en ' + n); }
+        } catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        return;
+      }
+      case 'pdf': $('#dlg-pdf').showModal(); return;
+      default: return;
+    }
+    guardarLocal(); render();
+  }
+
+  /* ---------- PDF: planilla de cómputo métrico ---------- */
+  function construirPDF(op) {
+    calcular();
+    const o = obra, F = (n, d = 2) => G.fmtQ(n, d);
+    const fecha = o.fecha ? new Date(o.fecha + 'T12:00').toLocaleDateString('es-AR') : '—';
+    let s = 1;
+    let h = `<div class="pdf"><p class="p-marca"><b>KRAST</b> Studio · Arquitectura invisible</p>
+      <table class="p-rot">
+        <tr><td class="p-tit" rowspan="2"><small>Planilla de cómputo métrico</small><b>${esc(o.nombre)}</b>${o.tipoObra ? esc(o.tipoObra) : ''}</td>
+          <td><small>Cliente</small>${esc(o.cliente || '—')}</td><td><small>Fecha</small>${fecha}</td></tr>
+        <tr><td><small>Ubicación</small>${esc(o.ubicacion || '—')}</td><td><small>Superficie cubierta</small>${C.sup ? F(C.sup) + ' m²' : '—'}</td></tr>
+      </table>`;
+    if (op.loc && o.locales.length) {
+      h += `<h2>${s++}. Planilla de locales</h2><table class="p-t"><thead><tr><th>Nº</th><th>Local</th><th class="n">Largo</th><th class="n">Ancho</th><th class="n">Alto</th><th class="n">Sup. piso</th><th class="n">Perímetro</th><th class="n">Aberturas</th><th class="n">Muros netos</th><th class="n">Volumen</th></tr></thead><tbody>`;
+      const t = { piso: 0, perim: 0, muros: 0, vol: 0 };
+      o.locales.forEach((l, i) => {
+        const c = C.locs[l.id]; t.piso += c.piso; t.perim += c.perim; t.muros += c.muros; t.vol += c.vol;
+        h += `<tr><td class="c">${i + 1}</td><td>${esc(l.nombre)}</td><td class="n">${N(l.l) != null ? F(N(l.l)) : '—'}</td><td class="n">${N(l.a) != null ? F(N(l.a)) : '—'}</td><td class="n">${N(l.h) != null ? F(N(l.h)) : '—'}</td>
+          <td class="n">${F(c.piso)}</td><td class="n">${F(c.perim)}</td><td class="n">${F(N(l.ab) || 0)}</td><td class="n">${F(c.muros)}</td><td class="n">${F(c.vol)}</td></tr>`;
+      });
+      h += `<tr class="sub"><td colspan="5">Totales</td><td class="n">${F(t.piso)} m²</td><td class="n">${F(t.perim)} ml</td><td></td><td class="n">${F(t.muros)} m²</td><td class="n">${F(t.vol)} m³</td></tr></tbody></table>`;
+    }
+    if (op.loc && o.locales.some(l => l.art.length || N(l.luz) || N(l.tomas))) {
+      h += `<h2>${s++}. Instalaciones por local</h2><table class="p-t"><thead><tr><th>Local</th><th>Artefactos</th><th class="n">Agua</th><th class="n">Desagüe</th><th class="n">Eléctricas</th><th class="n">Gas</th></tr></thead><tbody>`;
+      o.locales.forEach(l => {
+        const c = C.locs[l.id]; if (!l.art.length && !c.elec) return;
+        h += `<tr><td>${esc(l.nombre)}</td><td>${esc(l.art.map(x => ((N(x.n) || 1) > 1 ? N(x.n) + ' ' : '') + ((G.ART[x.a] || {}).t || '')).join(', ') || '—')}</td><td class="n">${c.agua}</td><td class="n">${c.desague}</td><td class="n">${c.elec}</td><td class="n">${c.gas}</td></tr>`;
+      });
+      h += '</tbody></table>';
+    }
+    h += `<h2>${s++}. Cómputo métrico</h2>`;
+    o.etapas.forEach((e, ei) => {
+      if (!e.tareas.length) return;
+      const ce = C.etapas[ei];
+      h += `<table class="p-t"><thead><tr><th class="p-etapa" colspan="${op.med ? 8 : 4}">Etapa ${ei + 1}. ${esc(e.nombre)}</th></tr>
+        <tr><th>Nº</th><th>Designación</th>${op.med ? '<th class="n">Veces</th><th class="n">Largo</th><th class="n">Ancho</th><th class="n">Alto</th>' : ''}<th class="n">Unid.</th><th class="n">Cantidad</th></tr></thead><tbody>`;
+      e.tareas.forEach((t, ti) => {
+        const ct = ce.tareas[ti], desc = t.desc || (ct.receta && ct.receta.nombre) || '';
+        h += `<tr style="font-weight:700"><td class="c">${ct.codigo}</td><td>${esc(desc)}</td>${op.med ? '<td></td><td></td><td></td><td></td>' : ''}<td class="n">${esc(G.u(t.unidad))}</td><td class="n">${F(ct.cant)}</td></tr>`;
+        if (op.med && t.med && t.med.length) t.med.forEach(m => {
+          const par = G.parcialMedicion(m, C.locs);
+          if (m.loc) {
+            const L = C.locs[m.loc], md = G.MEDIDAS[m.med || 'piso'];
+            const nomL = L ? L.nombre : 'local eliminado', ref = `${md.t.toLowerCase()} ${L ? F(L[m.med || 'piso']) : '0'}`;
+            const etq = !m.d || m.d === nomL ? `${esc(nomL)} <span style="color:#555">(${ref})</span>` : `${esc(m.d)} <span style="color:#555">(${esc(nomL)}: ${ref})</span>`;
+            h += `<tr><td></td><td style="padding-left:14px">${etq}</td>
+              <td class="n">${F(N(m.n) == null ? 1 : N(m.n))}</td><td></td><td></td><td></td><td></td><td class="n">${F(par, 3)}</td></tr>`;
+          } else {
+            const v = x => N(x) == null ? '' : F(N(x));
+            h += `<tr><td></td><td style="padding-left:14px">${esc(m.d || '')}</td><td class="n">${F(N(m.n) == null ? 1 : N(m.n))}</td><td class="n">${v(m.l)}</td><td class="n">${v(m.a)}</td><td class="n">${v(m.h)}</td><td></td><td class="n">${F(par, 3)}</td></tr>`;
+          }
+        });
+      });
+      h += '</tbody></table>';
+    });
+    h += '<p class="p-nota">Medidas en metros. Las cantidades incluyen descuentos (veces negativas).</p></div>';
+    $('#print').innerHTML = h;
+  }
+  const opcionesPDF = () => ({ loc: $('#o-loc').checked, med: $('#o-med').checked });
+  let imprimiendo = false;
+  $('#pdf-ok').addEventListener('click', () => {
+    construirPDF(opcionesPDF()); $('#dlg-pdf').close();
+    const titulo = document.title; document.title = `Computo - ${obra.nombre} - ${obra.fecha || G.hoy()}`;
+    imprimiendo = true;
+    setTimeout(() => { window.print(); document.title = titulo; imprimiendo = false; }, 60);
+  });
+  $('#pdf-cancelar').addEventListener('click', () => $('#dlg-pdf').close());
+  $('#pdf-x').addEventListener('click', () => $('#dlg-pdf').close());
+  window.addEventListener('beforeprint', () => { if (!imprimiendo) construirPDF(opcionesPDF()); });
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('change', e => {
+    if (e.target.id === 'sel-obra') { const o = G.getObra(e.target.value); if (o) { obra = o; G.setActual(o.id); render(); } return; }
+    if (e.target.id === 'f-est') { estadoFiltro = e.target.value; renderTab(); return; }
+    const k = e.target.dataset && e.target.dataset.k; if (k) aplicar(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+  });
+  document.addEventListener('input', e => { if (e.target.id === 'f-txt') { filtro = e.target.value; renderTab(); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; e.preventDefault(); accion(b.dataset.act); });
+  window.addEventListener('storage', e => {
+    if (e.key === 'gdo.catalogo') { cat = G.getCatalogo(); render(); }
+    if (e.key === 'gdo.obra.' + obra.id) { obra = G.getObra(obra.id) || obra; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

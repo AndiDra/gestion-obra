@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  .herr { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .herr .in { border-color: var(--line); background: var(--surface); width: auto; min-width: 220px; padding: 5px 8px; }
+  .herr .resumen { margin-left: auto; font-size: 13px; color: var(--muted); }
+  #t-insumos td:nth-child(1) { width: 15%; }
+  #t-insumos td:nth-child(2) { width: 27%; }
+  #t-insumos td:nth-child(3) { width: 6%; }
+  #t-insumos td:nth-child(4) { width: 15%; }
+  .sinprecio .in.precio { background: var(--mark-soft); }
+  .rec { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; align-items: start; }
+  .rec-lista { background: var(--surface); border: 1px solid var(--line); max-height: calc(100vh - var(--nav-h, 46px) - 30px); overflow: auto; position: sticky; top: calc(var(--nav-h, 46px) + 10px); }
+  .rec-lista .g { padding: 6px 10px; font-size: 13px; font-weight: 700; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); position: sticky; top: 0; }
+  .rec-lista button {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px; width: 100%; text-align: left; font: inherit; font-size: 14px;
+    background: none; border: none; border-bottom: 1px solid var(--line-2); padding: 6px 10px; cursor: pointer; color: var(--ink);
+    border-left: 3px solid transparent;
+  }
+  .rec-lista button:hover { background: var(--surface-2); }
+  .rec-lista button.sel { border-left-color: var(--mark); background: var(--mark-soft); }
+  .rec-lista button small { color: var(--muted); white-space: nowrap; }
+  .rec-ed { background: var(--surface); border: 1px solid var(--line); padding: 14px; }
+  .rec-ed .form { margin-bottom: 14px; }
+  .costos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 2px solid var(--ink); margin-top: 14px; }
+  .costos div { padding: 8px 10px; }
+  .costos div + div { border-left: 1px solid var(--line); }
+  .costos small { display: block; color: var(--muted); font-size: 12px; }
+  .costos b { font-size: 18px; }
+  .costos .tot { background: var(--mark-soft); }
+  @media (max-width: 860px) { .rec { grid-template-columns: 1fr; } .rec-lista { position: static; max-height: 300px; } }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">Base compartida</span>
+      <h1>Catálogo</h1>
+      <p>Insumos con su presentación comercial y precio, e ítems de obra con su receta de consumos. El presupuesto calcula los materiales a comprar a partir de acá.</p>
+    </div>
+  </div>
+
+  <div class="barra">
+    <button class="btn" data-act="abrir">Abrir archivo…</button>
+    <button class="btn pri" data-act="guardar">Guardar</button>
+    <button class="btn" data-act="guardar-como">Guardar como…</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="restaurar">Restaurar catálogo base…</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <nav class="tabs" id="tabs"></nav>
+  <div id="contenido"></div>
+</main>
+
+<datalist id="dl-unidades"><option value="m2"><option value="m3"><option value="ml"><option value="un"><option value="kg"><option value="l"><option value="gl"><option value="mes"><option value="día"><option value="h"></datalist>
+<datalist id="dl-cats"></datalist>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum;
+  let cat = G.getCatalogo();
+  let tab = 'insumos';
+  let filtro = '', filtroCat = '';
+  let recFiltro = '', recRubro = '';
+  let sel = null;
+  const CLAVE = 'catalogo';
+
+  G.nav('catalogo');
+  if (!localStorage.getItem('gdo.catalogo')) G.setCatalogo(cat);
+
+  /* ---------- Utilidades ---------- */
+  const insPorId = () => Object.fromEntries(cat.insumos.map(i => [i.id, i]));
+  const precioUnidad = i => { const p = N(i.precio), c = N(i.cont) || 1; return p == null ? null : p / c; };
+  function usosInsumo(id) { return cat.recetas.filter(r => r.comp.some(c => c.ins === id)); }
+  function costoReceta(r) {
+    const ins = insPorId(); let mat = 0, faltan = 0;
+    r.comp.forEach(c => { const i = ins[c.ins]; const pu = i ? precioUnidad(i) : null; if (pu == null) faltan++; else mat += pu * (N(c.cons) || 0); });
+    const mo = N(r.mo);
+    return { mat, mo, total: mat + (mo || 0), faltan };
+  }
+  function cats() { return [...new Set(cat.insumos.map(i => i.cat || 'Sin categoría'))].sort((a, b) => a.localeCompare(b, 'es')); }
+
+  function guardarLocal() { G.setCatalogo(cat); G.setSucio(CLAVE, true); estado(); }
+  function estado() {
+    const a = G.getArchivo(CLAVE), s = G.esSucio(CLAVE);
+    document.getElementById('estado').innerHTML =
+      `<span class="punto${s ? ' sucio' : ''}"></span>${s ? 'Cambios sin guardar en archivo' : 'Guardado'}${a ? ' · ' + esc(a) : ' · sin archivo'}`;
+  }
+
+  /* ---------- Pestañas ---------- */
+  function renderTabs() {
+    const t = [['insumos', 'Insumos', cat.insumos.length], ['recetas', 'Ítems y recetas', cat.recetas.length], ['rubros', 'Rubros', cat.rubros.length]];
+    document.getElementById('tabs').innerHTML = t.map(([id, n, c]) =>
+      `<button data-act="tab:${id}" class="${tab === id ? 'activo' : ''}">${n}<span class="cuenta">${c}</span></button>`).join('');
+    document.getElementById('dl-cats').innerHTML = cats().map(c => `<option value="${esc(c)}">`).join('');
+  }
+  function render() {
+    renderTabs();
+    const el = document.getElementById('contenido');
+    if (tab === 'insumos') { el.innerHTML = vistaInsumos(); renderInsumos(); }
+    else if (tab === 'recetas') { el.innerHTML = vistaRecetas(); renderListaRecetas(); renderEditorReceta(); }
+    else { el.innerHTML = vistaRubros(); }
+    estado();
+  }
+
+  /* ---------- Insumos ---------- */
+  function vistaInsumos() {
+    return `<div class="herr">
+        <input class="in" type="search" id="f-ins" placeholder="Buscar insumo…" value="${esc(filtro)}" aria-label="Buscar insumo">
+        <select class="in" id="f-cat" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option>
+          ${cats().map(c => `<option${c === filtroCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <button class="btn pri" data-act="add-ins">Agregar insumo</button>
+        <span class="resumen" id="res-ins"></span>
+      </div>
+      <div class="tabla-wrap"><table class="grid" id="t-insumos">
+        <thead><tr><th>Categoría</th><th>Insumo</th><th>Unidad</th><th>Presentación comercial</th><th class="num">Contenido</th>
+          <th class="num">Precio por presentación</th><th class="num">Precio por unidad</th><th>Actualizado</th><th>Uso</th><th></th></tr></thead>
+        <tbody id="tb-ins"></tbody></table></div>
+      <p class="muted" style="font-size:13px">Contenido: cuántas unidades trae cada presentación (ej. bolsa de cemento = 50 kg). Con eso se redondea la compra.</p>`;
+  }
+  function renderInsumos() {
+    const f = filtro.trim().toLowerCase();
+    let lista = cat.insumos.filter(i => (!f || (i.nombre + ' ' + (i.cat || '')).toLowerCase().includes(f)) && (!filtroCat || (i.cat || 'Sin categoría') === filtroCat));
+    const grupos = {};
+    lista.forEach(i => (grupos[i.cat || 'Sin categoría'] = grupos[i.cat || 'Sin categoría'] || []).push(i));
+    const nombres = Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'es'));
+    let h = '';
+    nombres.forEach(g => {
+      h += `<tr class="grupo"><td colspan="10">${esc(g)}</td></tr>`;
+      grupos[g].forEach(i => {
+        const pu = precioUnidad(i), usos = usosInsumo(i.id).length;
+        h += `<tr class="${N(i.precio) == null ? 'sinprecio' : ''}">
+          <td><input class="in" list="dl-cats" data-k="i:${i.id}:cat" value="${esc(i.cat)}" aria-label="Categoría"></td>
+          <td><input class="in" data-k="i:${i.id}:nombre" value="${esc(i.nombre)}" aria-label="Insumo"></td>
+          <td><input class="in" list="dl-unidades" data-k="i:${i.id}:unidad" value="${esc(i.unidad)}" aria-label="Unidad"></td>
+          <td><input class="in" data-k="i:${i.id}:pres" value="${esc(i.pres)}" aria-label="Presentación"></td>
+          <td><input class="in num" inputmode="decimal" data-k="i:${i.id}:cont" value="${G.inNum(i.cont)}" aria-label="Contenido"></td>
+          <td><input class="in num precio" inputmode="decimal" data-k="i:${i.id}:precio" value="${G.inNum(i.precio)}" placeholder="sin precio" aria-label="Precio por presentación"></td>
+          <td class="num fijo">${pu == null ? '—' : G.money(pu, 2) + ' / ' + G.u(i.unidad)}</td>
+          <td class="fijo muted" style="font-size:13px">${esc(i.fecha || '')}</td>
+          <td class="fijo">${usos ? `<span class="chip" title="${esc(usosInsumo(i.id).map(r => r.nombre).join('\n'))}">${usos} ítem${usos > 1 ? 's' : ''}</span>` : '<span class="muted" style="font-size:13px">—</span>'}</td>
+          <td class="acciones"><button class="ico peligro" data-act="del-ins:${i.id}" title="Eliminar insumo" aria-label="Eliminar insumo">${G.ICO.borrar}</button></td>
+        </tr>`;
+      });
+    });
+    if (!lista.length) h = `<tr><td colspan="10" class="vacio">${cat.insumos.length ? 'Ningún insumo coincide con la búsqueda.' : 'Todavía no hay insumos. Agregá el primero.'}</td></tr>`;
+    document.getElementById('tb-ins').innerHTML = h;
+    const sp = cat.insumos.filter(i => N(i.precio) == null).length;
+    document.getElementById('res-ins').textContent = `${cat.insumos.length} insumos · ${sp} sin precio`;
+  }
+
+  /* ---------- Recetas ---------- */
+  function vistaRecetas() {
+    return `<div class="herr">
+        <input class="in" type="search" id="f-rec" placeholder="Buscar ítem…" value="${esc(recFiltro)}" aria-label="Buscar ítem">
+        <select class="in" id="f-rub" aria-label="Filtrar por rubro"><option value="">Todos los rubros</option>
+          ${cat.rubros.map(r => `<option value="${r.id}"${r.id === recRubro ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select>
+        <button class="btn pri" data-act="add-rec">Nuevo ítem</button>
+      </div>
+      <div class="rec"><div class="rec-lista" id="rec-lista"></div><div class="rec-ed" id="rec-ed"></div></div>`;
+  }
+  function renderListaRecetas() {
+    const f = recFiltro.trim().toLowerCase();
+    let h = '';
+    const grupos = cat.rubros.map(rb => ({ id: rb.id, nombre: rb.nombre }));
+    grupos.push({ id: '__', nombre: 'Sin rubro' });
+    const rubIds = new Set(cat.rubros.map(r => r.id));
+    grupos.forEach(g => {
+      if (recRubro && recRubro !== g.id) return;
+      const rs = cat.recetas.filter(r => (g.id === '__' ? !rubIds.has(r.rubro) : r.rubro === g.id) && (!f || r.nombre.toLowerCase().includes(f)));
+      if (!rs.length) return;
+      h += `<div class="g">${esc(g.nombre)}</div>`;
+      rs.forEach(r => {
+        const c = costoReceta(r);
+        h += `<button data-act="sel:${r.id}" class="${r.id === sel ? 'sel' : ''}"><span>${esc(r.nombre)}</span><small>${c.faltan && r.comp.length ? 'faltan precios' : G.money(c.total) + '/' + G.u(r.unidad)}</small></button>`;
+      });
+    });
+    document.getElementById('rec-lista').innerHTML = h || '<div class="vacio">No hay ítems con ese filtro.</div>';
+  }
+  function opcionesInsumos(selId) {
+    let h = '<option value="">Elegí un insumo…</option>';
+    cats().forEach(c => {
+      const is = cat.insumos.filter(i => (i.cat || 'Sin categoría') === c);
+      h += `<optgroup label="${esc(c)}">` + is.map(i => `<option value="${i.id}"${i.id === selId ? ' selected' : ''}>${esc(i.nombre)} (${esc(G.u(i.unidad))})</option>`).join('') + '</optgroup>';
+    });
+    if (selId && !cat.insumos.some(i => i.id === selId)) h += `<option value="${esc(selId)}" selected>(insumo eliminado)</option>`;
+    return h;
+  }
+  function renderEditorReceta() {
+    const el = document.getElementById('rec-ed');
+    const r = cat.recetas.find(x => x.id === sel);
+    if (!r) { el.innerHTML = '<div class="vacio">Elegí un ítem de la lista para ver y editar su receta, o creá uno nuevo.</div>'; return; }
+    const ins = insPorId(), c = costoReceta(r);
+    el.innerHTML = `
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px">
+        <h2>${esc(r.nombre)}</h2>
+        <div style="display:flex;gap:6px"><button class="btn chico" data-act="dup-rec">Duplicar</button><button class="btn chico peligro" data-act="del-rec">Eliminar</button></div>
+      </div>
+      <div class="form">
+        <label class="campo ancho"><span>Nombre del ítem</span><input class="in" data-k="r:nombre" value="${esc(r.nombre)}"></label>
+        <label class="campo"><span>Rubro</span><select class="in" data-k="r:rubro">${cat.rubros.map(rb => `<option value="${rb.id}"${rb.id === r.rubro ? ' selected' : ''}>${esc(rb.nombre)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Unidad del ítem</span><input class="in" list="dl-unidades" data-k="r:unidad" value="${esc(r.unidad)}"></label>
+        <label class="campo"><span>Mano de obra por ${esc(G.u(r.unidad) || 'unidad')} ($)</span><input class="in num" inputmode="decimal" data-k="r:mo" value="${G.inNum(r.mo)}" placeholder="opcional"></label>
+        <label class="campo"><span>Rendimiento (${esc(G.u(r.unidad) || 'unidades')} por día)</span><input class="in num" inputmode="decimal" data-k="r:rend" value="${G.inNum(r.rend)}" placeholder="opcional"></label>
+        <label class="campo ancho"><span>Notas</span><input class="in" data-k="r:notas" value="${esc(r.notas)}" placeholder="Origen de los consumos, aclaraciones…"></label>
+        <label class="campo ancho"><span>Puntos clave: lo que tiene que estar listo antes de arrancar (uno por renglón)</span><textarea class="in" rows="3" data-k="r:puntos" placeholder="Ej. Instalaciones probadas antes de cerrar">${esc((r.puntos || []).join('\n'))}</textarea></label>
+      </div>
+      <h3 style="margin-bottom:6px">Consumo de materiales por ${esc(G.u(r.unidad) || 'unidad')}</h3>
+      <div class="tabla-wrap"><table class="grid">
+        <thead><tr><th style="width:46%">Insumo</th><th class="num">Consumo</th><th>Unidad</th><th class="num">Precio por unidad</th><th class="num">Costo</th><th></th></tr></thead>
+        <tbody>${r.comp.map((cp, idx) => {
+          const i = ins[cp.ins], pu = i ? precioUnidad(i) : null, cons = N(cp.cons);
+          return `<tr><td><select class="in" data-k="rc:${idx}:ins">${opcionesInsumos(cp.ins)}</select></td>
+            <td><input class="in num" inputmode="decimal" data-k="rc:${idx}:cons" value="${G.inNum(cp.cons)}"></td>
+            <td class="fijo">${i ? esc(G.u(i.unidad)) : '—'}</td>
+            <td class="num fijo">${pu == null ? '<span class="chip marca">sin precio</span>' : G.money(pu, 2)}</td>
+            <td class="num fijo">${pu == null || cons == null ? '—' : G.money(pu * cons, 2)}</td>
+            <td class="acciones"><button class="ico peligro" data-act="del-comp:${idx}" title="Quitar insumo" aria-label="Quitar insumo">${G.ICO.borrar}</button></td></tr>`;
+        }).join('') || '<tr><td colspan="6" class="vacio">Sin materiales: el ítem es solo mano de obra.</td></tr>'}</tbody>
+        <tfoot><tr><td colspan="6"><button class="btn chico" data-act="add-comp">Agregar insumo a la receta</button></td></tr></tfoot>
+      </table></div>
+      <div class="costos">
+        <div><small>Materiales por ${esc(G.u(r.unidad))}</small><b>${G.money(c.mat, 2)}</b>${c.faltan ? `<small>${c.faltan} insumo${c.faltan > 1 ? 's' : ''} sin precio</small>` : ''}</div>
+        <div><small>Mano de obra por ${esc(G.u(r.unidad))}</small><b>${c.mo == null ? '—' : G.money(c.mo, 2)}</b></div>
+        <div class="tot"><small>Costo directo por ${esc(G.u(r.unidad))}</small><b>${G.money(c.total, 2)}</b></div>
+      </div>`;
+  }
+
+  /* ---------- Rubros ---------- */
+  function vistaRubros() {
+    return `<div class="herr"><button class="btn pri" data-act="add-rub">Agregar rubro</button>
+      <span class="resumen">El orden de los rubros es el que se usa en las listas.</span></div>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th>Nº</th><th>Rubro</th><th>Ítems</th><th></th></tr></thead><tbody>
+      ${cat.rubros.map((rb, i) => {
+        const n = cat.recetas.filter(r => r.rubro === rb.id).length;
+        return `<tr><td class="cod">${i + 1}</td><td><input class="in" data-k="rb:${rb.id}:nombre" value="${esc(rb.nombre)}"></td>
+          <td class="fijo">${n}</td>
+          <td class="acciones"><button class="ico" data-act="up-rub:${rb.id}" aria-label="Subir">${G.ICO.arriba}</button><button class="ico" data-act="down-rub:${rb.id}" aria-label="Bajar">${G.ICO.abajo}</button><button class="ico peligro" data-act="del-rub:${rb.id}" aria-label="Eliminar rubro">${G.ICO.borrar}</button></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+
+  /* ---------- Edición ---------- */
+  let pendiente = false;
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(() => {
+      pendiente = false;
+      const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+      if (tab === 'insumos') { renderInsumos(); renderTabs(); }
+      else if (tab === 'recetas') { renderListaRecetas(); renderEditorReceta(); }
+      else render();
+      if (k) { const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); }
+    }, 0);
+  }
+  function aplicar(k, v) {
+    const p = k.split(':');
+    if (p[0] === 'i') {
+      const i = cat.insumos.find(x => x.id === p[1]); if (!i) return;
+      const f = p[2];
+      if (f === 'cont') i.cont = N(v);
+      else if (f === 'precio') { i.precio = N(v); i.fecha = G.hoy(); }
+      else i[f] = v.trim();
+    } else if (p[0] === 'r') {
+      const r = cat.recetas.find(x => x.id === sel); if (!r) return;
+      if (p[1] === 'puntos') r.puntos = v.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      else r[p[1]] = (p[1] === 'mo' || p[1] === 'rend') ? N(v) : v;
+    } else if (p[0] === 'rc') {
+      const r = cat.recetas.find(x => x.id === sel); if (!r) return;
+      const c = r.comp[+p[1]]; if (!c) return;
+      if (p[2] === 'cons') c.cons = N(v); else c.ins = v;
+    } else if (p[0] === 'rb') {
+      const rb = cat.rubros.find(x => x.id === p[1]); if (rb) rb.nombre = v;
+    }
+    guardarLocal(); programar();
+  }
+  function mover(arr, id, d) { const i = arr.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+
+  async function accion(a) {
+    const [act, arg] = a.split(/:(.*)/s);
+    switch (act) {
+      case 'tab': tab = arg; render(); break;
+      case 'add-ins': {
+        const i = { id: G.uid('i'), cat: filtroCat || 'Sin categoría', nombre: 'Insumo nuevo', unidad: 'un', pres: 'Unidad', cont: 1, precio: null, fecha: '' };
+        cat.insumos.push(i); filtro = ''; document.getElementById('f-ins').value = '';
+        guardarLocal(); renderInsumos(); renderTabs();
+        const n = document.querySelector(`[data-k="i:${i.id}:nombre"]`); if (n) { n.focus(); n.select(); n.scrollIntoView({ block: 'center' }); }
+        break;
+      }
+      case 'del-ins': {
+        const i = cat.insumos.find(x => x.id === arg), usos = usosInsumo(arg);
+        const msg = usos.length ? `"${i.nombre}" se usa en ${usos.length} ítem(s):\n${usos.map(r => '· ' + r.nombre).join('\n')}\n\nSi lo eliminás, se quita de esas recetas. ¿Eliminar igual?` : `¿Eliminar "${i.nombre}"?`;
+        if (!confirm(msg)) return;
+        cat.insumos = cat.insumos.filter(x => x.id !== arg);
+        cat.recetas.forEach(r => r.comp = r.comp.filter(c => c.ins !== arg));
+        guardarLocal(); renderInsumos(); renderTabs(); break;
+      }
+      case 'add-rec': {
+        const r = { id: G.uid('rc'), rubro: recRubro || (cat.rubros[0] && cat.rubros[0].id) || '', nombre: 'Ítem nuevo', unidad: 'm2', mo: null, rend: null, notas: '', puntos: [], comp: [] };
+        cat.recetas.push(r); sel = r.id; recFiltro = ''; document.getElementById('f-rec').value = '';
+        guardarLocal(); renderListaRecetas(); renderEditorReceta(); renderTabs();
+        const n = document.querySelector('[data-k="r:nombre"]'); if (n) { n.focus(); n.select(); }
+        break;
+      }
+      case 'sel': sel = arg; renderListaRecetas(); renderEditorReceta(); break;
+      case 'dup-rec': {
+        const r = cat.recetas.find(x => x.id === sel); if (!r) return;
+        const c = G.clone(r); c.id = G.uid('rc'); c.nombre = r.nombre + ' (copia)';
+        cat.recetas.splice(cat.recetas.indexOf(r) + 1, 0, c); sel = c.id;
+        guardarLocal(); renderListaRecetas(); renderEditorReceta(); renderTabs(); break;
+      }
+      case 'del-rec': {
+        const r = cat.recetas.find(x => x.id === sel); if (!r || !confirm(`¿Eliminar el ítem "${r.nombre}"? Las obras que lo usen van a quedar sin receta para esa tarea.`)) return;
+        cat.recetas = cat.recetas.filter(x => x.id !== sel); sel = null;
+        guardarLocal(); renderListaRecetas(); renderEditorReceta(); renderTabs(); break;
+      }
+      case 'add-comp': {
+        const r = cat.recetas.find(x => x.id === sel); if (!r) return;
+        r.comp.push({ ins: '', cons: null }); guardarLocal(); renderEditorReceta();
+        const n = document.querySelector(`[data-k="rc:${r.comp.length - 1}:ins"]`); if (n) n.focus();
+        break;
+      }
+      case 'del-comp': {
+        const r = cat.recetas.find(x => x.id === sel); if (!r) return;
+        r.comp.splice(+arg, 1); guardarLocal(); renderListaRecetas(); renderEditorReceta(); break;
+      }
+      case 'add-rub': cat.rubros.push({ id: G.uid('r'), nombre: 'Rubro nuevo' }); guardarLocal(); render(); break;
+      case 'up-rub': mover(cat.rubros, arg, -1); guardarLocal(); render(); break;
+      case 'down-rub': mover(cat.rubros, arg, 1); guardarLocal(); render(); break;
+      case 'del-rub': {
+        const n = cat.recetas.filter(r => r.rubro === arg).length;
+        if (n) { G.toast(`Ese rubro tiene ${n} ítem(s). Pasalos a otro rubro antes de eliminarlo.`, 'error'); return; }
+        if (!confirm('¿Eliminar el rubro?')) return;
+        cat.rubros = cat.rubros.filter(r => r.id !== arg); guardarLocal(); render(); break;
+      }
+      case 'abrir': {
+        try {
+          const r = await G.abrirArchivo(); if (!r) return;
+          if (r.data.tipo !== 'catalogo') { G.toast('Ese archivo no es un catálogo. Las obras se abren desde Presupuesto.', 'error'); return; }
+          if (G.esSucio(CLAVE) && !confirm('Hay cambios sin guardar en el catálogo actual. ¿Reemplazarlo igual?')) return;
+          cat = G.normalizarCatalogo(r.data); G.setCatalogo(cat);
+          await G.recordarArchivo(CLAVE, r.handle, r.nombre); sel = null; render();
+          G.toast('Catálogo abierto: ' + r.nombre);
+        } catch (e) { G.toast(e.message || 'No se pudo abrir el archivo.', 'error'); }
+        break;
+      }
+      case 'guardar': case 'guardar-como': {
+        try {
+          G.setCatalogo(cat);
+          const n = await G.guardarArchivo(CLAVE, cat, 'catalogo.json', { como: act === 'guardar-como' });
+          if (n) { estado(); G.toast('Catálogo guardado en ' + n); }
+        } catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        break;
+      }
+      case 'restaurar': {
+        if (!confirm('Esto reemplaza insumos, precios del catálogo y recetas por el catálogo base sin precios. Los proveedores y su listado de precios se conservan. ¿Continuar?')) return;
+        const prov = cat.proveedores || [], precios = cat.precios || [], alias = cat.alias || {};
+        cat = G.normalizarCatalogo(G.clone(window.CATALOGO_BASE));
+        const ids = new Set(cat.insumos.map(i => i.id));
+        cat.proveedores = prov; cat.precios = precios.filter(p => ids.has(p.ins)); cat.alias = alias;
+        sel = null; guardarLocal(); render(); G.toast('Catálogo base restaurado.');
+        break;
+      }
+    }
+  }
+
+  document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.k; if (k) aplicar(k, e.target.value); });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.preventDefault(); accion(b.dataset.act); } });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'f-ins') { filtro = e.target.value; renderInsumos(); }
+    if (e.target.id === 'f-rec') { recFiltro = e.target.value; renderListaRecetas(); }
+  });
+  document.addEventListener('change', e => {
+    if (e.target.id === 'f-cat') { filtroCat = e.target.value; renderInsumos(); }
+    if (e.target.id === 'f-rub') { recRubro = e.target.value; renderListaRecetas(); }
+  });
+  window.addEventListener('storage', e => { if (e.key === 'gdo.catalogo') { cat = G.getCatalogo(); render(); } });
+
+  render();
+})();
+</script>
+</body>
+</html>

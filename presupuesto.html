@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presupuesto | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  .pres { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .pres aside { position: sticky; top: calc(var(--nav-h, 46px) + 10px); }
+  @media (max-width: 1050px) { .pres { grid-template-columns: 1fr; } .pres aside { position: static; order: -1; } }
+  #sel-obra { width: auto; min-width: 220px; border-color: var(--line); background: var(--surface); font-weight: 700; }
+
+  /* Etapas */
+  .etapa { margin-bottom: 18px; }
+  .etapa-cab {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--line); border-bottom: 2px solid var(--ink); padding: 6px 8px;
+  }
+  .etapa-num { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border: 2px solid var(--ink); font-weight: 700; }
+  .etapa-nombre { font-weight: 700; font-size: 16px; flex: 1 1 220px; }
+  .etapa-cab select.etapa-modo { width: auto; flex: 0 0 auto; border-color: var(--line); font-size: 14px; }
+  .etapa-monto { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .etapa-monto .in { width: 150px; border-color: var(--line); background: var(--surface); color: var(--ink); }
+  .etapa-sub { font-weight: 700; min-width: 120px; text-align: right; }
+  .etapa .tabla-wrap { border-top: none; }
+  table.tareas td.c-desc { width: 30%; }
+  table.tareas td.c-rec { width: 26%; }
+  table.tareas td.c-rec select { max-width: 100%; }
+  table.tareas td.c-u { width: 6%; }
+  table.tareas td.c-cant, table.tareas td.c-pu { width: 11%; }
+  .cant { display: flex; align-items: center; gap: 2px; }
+  .medido {
+    font: inherit; width: 100%; text-align: right; cursor: pointer; color: var(--ink);
+    background: var(--mark-soft); border: 1px dashed var(--mark); border-radius: 3px; padding: 3px 6px; white-space: nowrap;
+  }
+  .medido small { color: var(--muted); font-size: 11px; }
+  .agregar-etapa { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+
+  /* Bloques */
+  .bloque { background: var(--surface); border: 1px solid var(--line); padding: 14px; margin-bottom: 16px; }
+  .bloque h2 { margin-bottom: 10px; }
+  .bloque .form { margin-bottom: 12px; }
+  .bloque .tabla-wrap { border-color: var(--line-2); }
+  .origen { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 380px; }
+
+  /* Mediciones */
+  #dlg-med table.grid td .in { min-width: 60px; }
+
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">Obra</span>
+      <h1>Presupuesto</h1>
+      <p>Honorarios en porcentaje, mano de obra por etapas y materiales calculados desde las recetas del catálogo, redondeados a presentación comercial.</p>
+    </div>
+  </div>
+
+  <div class="barra">
+    <label class="muted" for="sel-obra" style="font-size:13px">Obra</label>
+    <select class="in" id="sel-obra"></select>
+    <button class="btn" data-act="nueva">Nueva</button>
+    <button class="btn" data-act="duplicar">Duplicar</button>
+    <button class="btn peligro" data-act="eliminar">Eliminar</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="abrir">Abrir archivo…</button>
+    <button class="btn pri" data-act="guardar">Guardar</button>
+    <button class="btn" data-act="guardar-como">Guardar como…</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="pdf">Exportar PDF</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <div class="pres">
+    <div>
+      <nav class="tabs" id="tabs"></nav>
+      <div id="contenido"></div>
+    </div>
+    <aside class="rotulo" id="rotulo" aria-label="Resumen del presupuesto"></aside>
+  </div>
+</main>
+
+<datalist id="dl-unidades"><option value="m2"><option value="m3"><option value="ml"><option value="un"><option value="kg"><option value="gl"><option value="mes"><option value="día"><option value="h"></datalist>
+
+<dialog id="dlg-med" aria-labelledby="med-titulo">
+  <div class="dlg-cab"><div><h3 id="med-titulo">Mediciones</h3><div class="muted" id="med-tarea" style="font-size:14px"></div></div>
+    <button class="ico" id="med-x" aria-label="Cerrar">×</button></div>
+  <div class="dlg-cuerpo">
+    <p class="muted" style="margin:0 0 8px;font-size:14px">Cada fila multiplica veces × largo × ancho × alto. Dejá vacías las medidas que no correspondan: para m² usá largo × alto, para m³ las tres, para ml solo el largo.</p>
+    <div class="tabla-wrap"><table class="grid">
+      <thead><tr><th style="width:36%">Descripción</th><th class="num">Veces</th><th class="num">Largo</th><th class="num">Ancho</th><th class="num">Alto</th><th class="num">Parcial</th><th></th></tr></thead>
+      <tbody id="med-tb"></tbody>
+      <tfoot><tr><td colspan="5"><button class="btn chico" id="med-add">Agregar fila</button></td><td class="num"><b id="med-total"></b></td><td></td></tr></tfoot>
+    </table></div>
+  </div>
+  <div class="dlg-pie">
+    <button class="btn peligro" id="med-quitar">Quitar mediciones</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="med-cancelar">Cancelar</button>
+    <button class="btn pri" id="med-aplicar">Aplicar cantidad</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-pdf" aria-labelledby="pdf-titulo" style="max-width:520px">
+  <div class="dlg-cab"><h3 id="pdf-titulo">Exportar PDF</h3><button class="ico" id="pdf-x" aria-label="Cerrar">×</button></div>
+  <div class="dlg-cuerpo">
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Se abre el diálogo de impresión: elegí <b>Guardar como PDF</b>. Formato A4, Calibri.</p>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-det" checked> Cantidades y precios unitarios de cada tarea</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-mat" checked> Detalle de materiales</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-hon" checked> Desglose de honorarios</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-usd" checked> Valores en dólares</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-cond" checked> Condiciones del presupuesto</label>
+  </div>
+  <div class="dlg-pie"><button class="btn" id="pdf-cancelar">Cancelar</button><button class="btn pri" id="pdf-ok">Exportar</button></div>
+</dialog>
+
+<div id="print"></div>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum, $ = s => document.querySelector(s);
+  let cat = G.getCatalogo();
+  let obra = null, C = null, tab = 'tareas';
+  const clave = () => 'obra:' + obra.id;
+
+  /* ---------- Inicio ---------- */
+  G.nav('presupuesto');
+  {
+    const id = G.getActual();
+    obra = id ? G.getObra(id) : null;
+    if (!obra) { const l = G.listObras(); if (l.length) obra = G.getObra(l[0].id); }
+    if (!obra) { obra = G.nuevaObra('Obra nueva'); G.setObra(obra); tab = 'datos'; }
+    G.setActual(obra.id);
+  }
+
+  /* ---------- Ayudas ---------- */
+  const etapa = id => obra.etapas.find(e => e.id === id);
+  const receta = id => cat.recetas.find(r => r.id === id);
+  function calcular() { C = G.calcularObra(obra, cat); }
+  function guardarLocal() { G.setObra(obra); G.setSucio(clave(), true); }
+  function mover(arr, id, d) { const i = arr.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  function opcionesRecetas(selId) {
+    let h = '<option value="">Sin ítem del catálogo</option>';
+    const rubIds = new Set(cat.rubros.map(r => r.id));
+    const grupos = cat.rubros.map(r => [r.nombre, cat.recetas.filter(x => x.rubro === r.id)]);
+    grupos.push(['Sin rubro', cat.recetas.filter(x => !rubIds.has(x.rubro))]);
+    grupos.forEach(([n, rs]) => {
+      if (!rs.length) return;
+      h += `<optgroup label="${esc(n)}">` + rs.map(r => `<option value="${r.id}"${r.id === selId ? ' selected' : ''}>${esc(r.nombre)} (${esc(G.u(r.unidad))})</option>`).join('') + '</optgroup>';
+    });
+    if (selId && !receta(selId)) h += `<option value="${esc(selId)}" selected>(ítem eliminado del catálogo)</option>`;
+    return h;
+  }
+  const btnIco = (act, ico, label, cls = '', saltar = false) => `<button class="ico ${cls}" data-act="${act}" title="${label}" aria-label="${label}"${saltar ? ' tabindex="-1"' : ''}>${G.ICO[ico]}</button>`;
+
+  /* ---------- Render general ---------- */
+  function render() { calcular(); renderBarra(); renderTabs(); renderTab(); renderRotulo(); }
+  function renderBarra() {
+    $('#sel-obra').innerHTML = G.listObras().map(o => `<option value="${o.id}"${o.id === obra.id ? ' selected' : ''}>${esc(o.nombre)}</option>`).join('');
+    const a = G.getArchivo(clave()), s = G.esSucio(clave());
+    $('#estado').innerHTML = `<span class="punto${s ? ' sucio' : ''}"></span>${s ? 'Cambios sin guardar en archivo' : 'Guardado'}${a ? ' · ' + esc(a) : ' · sin archivo'}`;
+  }
+  function renderTabs() {
+    const nT = obra.etapas.reduce((s, e) => s + e.tareas.length, 0);
+    const t = [['datos', 'Datos de obra', ''], ['tareas', 'Tareas', nT], ['materiales', 'Materiales', C.materiales.length + obra.extras.length], ['honorarios', 'Honorarios y adicionales', '']];
+    $('#tabs').innerHTML = t.map(([id, n, c]) => `<button data-act="tab:${id}" class="${tab === id ? 'activo' : ''}">${n}${c !== '' ? `<span class="cuenta">${c}</span>` : ''}</button>`).join('');
+  }
+  function renderTab() {
+    const el = $('#contenido');
+    el.innerHTML = tab === 'datos' ? vistaDatos() : tab === 'tareas' ? vistaTareas() : tab === 'materiales' ? vistaMateriales() : vistaHonorarios();
+  }
+
+  /* ---------- Datos de obra ---------- */
+  function vistaDatos() {
+    const o = obra;
+    return `<div class="bloque"><h2>Datos de obra</h2><div class="form">
+      <label class="campo ancho"><span>Nombre de la obra</span><input class="in" data-k="o:nombre" value="${esc(o.nombre)}"></label>
+      <label class="campo"><span>Cliente</span><input class="in" data-k="o:cliente" value="${esc(o.cliente)}"></label>
+      <label class="campo"><span>Ubicación</span><input class="in" data-k="o:ubicacion" value="${esc(o.ubicacion)}" placeholder="Calle, localidad"></label>
+      <label class="campo"><span>Tipo de obra</span><input class="in" data-k="o:tipoObra" value="${esc(o.tipoObra)}" placeholder="Vivienda unifamiliar, ampliación…"></label>
+      <label class="campo"><span>Fecha del presupuesto</span><input class="in" type="date" data-k="o:fecha" value="${esc(o.fecha)}"></label>
+      <label class="campo"><span>Superficie cubierta (m²)</span><input class="in num" inputmode="decimal" data-k="o:superficie" value="${G.inNum(o.superficie)}"></label>
+      <label class="campo ancho"><span>Condiciones (salen en el PDF)</span><textarea class="in" rows="3" data-k="o:condiciones">${esc(o.condiciones)}</textarea></label>
+      <label class="campo ancho"><span>Notas internas (no salen en el PDF)</span><textarea class="in" rows="3" data-k="o:notas">${esc(o.notas)}</textarea></label>
+    </div></div>`;
+  }
+
+  /* ---------- Tareas ---------- */
+  function vistaTareas() {
+    let h = '';
+    obra.etapas.forEach((e, ei) => {
+      const ce = C.etapas[ei], pct = e.modo === 'porcentaje';
+      h += `<section class="etapa">
+        <div class="etapa-cab">
+          <span class="etapa-num">${ei + 1}</span>
+          <input class="in etapa-nombre" data-k="e:${e.id}:nombre" value="${esc(e.nombre)}" aria-label="Nombre de la etapa">
+          <select class="in etapa-modo" data-k="e:${e.id}:modo" aria-label="Forma de cálculo de la etapa">
+            <option value="unitario"${!pct ? ' selected' : ''}>Cantidad × precio unitario</option>
+            <option value="porcentaje"${pct ? ' selected' : ''}>Monto de etapa repartido en %</option></select>
+          ${pct ? `<label class="etapa-monto">Monto de la etapa <input class="in num" inputmode="decimal" data-k="e:${e.id}:monto" value="${G.inNum(e.monto)}" placeholder="$"></label>` : ''}
+          <span class="etapa-sub">${G.money(ce.subtotal)}</span>
+          <span>${btnIco('up-e:' + e.id, 'arriba', 'Subir etapa')}${btnIco('down-e:' + e.id, 'abajo', 'Bajar etapa')}${btnIco('del-e:' + e.id, 'borrar', 'Eliminar etapa', 'peligro')}</span>
+        </div>
+        <div class="tabla-wrap"><table class="grid tareas">
+          <thead><tr><th>Nº</th><th>Tarea</th><th>Ítem del catálogo</th><th>Unid.</th><th class="num">Cantidad</th>
+            <th class="num">${pct ? '% de la etapa' : 'P. unit. MO'}</th><th class="num">Monto</th><th></th></tr></thead>
+          <tbody>${e.tareas.map((t, ti) => filaTarea(e, t, ce.tareas[ti], pct)).join('') ||
+            `<tr><td colspan="8" class="vacio">Sin tareas. Agregá la primera.</td></tr>`}</tbody>
+          <tfoot><tr><td colspan="8"><button class="btn chico" data-act="add-t:${e.id}">Agregar tarea</button>
+            ${pct && e.tareas.length ? ` <span class="chip${Math.abs(ce.pctSum - 100) < 0.01 ? ' ok' : ' marca'}" style="margin-left:8px">Suma ${G.fmtQ(ce.pctSum, 2)}%</span>` : ''}</td></tr></tfoot>
+        </table></div>
+      </section>`;
+    });
+    if (!obra.etapas.length) h = '<div class="vacio bloque">No hay etapas. Agregá una para empezar a cargar tareas.</div>';
+    h += `<div class="agregar-etapa"><button class="btn pri" data-act="add-e">Agregar etapa</button>
+      <span class="muted" style="font-size:13px">Al elegir un ítem del catálogo, sus materiales se suman solos a la pestaña Materiales.</span></div>`;
+    return h;
+  }
+  function filaTarea(e, t, ct, pct) {
+    const base = `t:${e.id}:${t.id}`;
+    const conMed = t.med && t.med.length;
+    const cant = conMed
+      ? `<button class="medido" data-act="med:${e.id}:${t.id}" title="Editar mediciones">${G.fmtQ(ct.cant, 2)} <small>(${t.med.length} med.)</small></button>`
+      : `<input class="in num" inputmode="decimal" data-k="${base}:cant" value="${G.inNum(t.cant)}" aria-label="Cantidad">${btnIco('med:' + e.id + ':' + t.id, 'medir', 'Cargar mediciones', '', true)}`;
+    const pu = pct
+      ? `<input class="in num" inputmode="decimal" data-k="${base}:pct" value="${G.inNum(t.pct)}" placeholder="%" aria-label="Porcentaje">`
+      : `<input class="in num" inputmode="decimal" data-k="${base}:pu" value="${G.inNum(t.pu)}" placeholder="${ct.puCatalogo ? G.inNum(ct.pu) + ' (cat.)' : '$'}" aria-label="Precio unitario de mano de obra">`;
+    return `<tr>
+      <td class="cod">${ct.codigo}</td>
+      <td class="c-desc"><input class="in" data-k="${base}:desc" value="${esc(t.desc)}" placeholder="Descripción de la tarea" aria-label="Tarea"></td>
+      <td class="c-rec"><select class="in" data-k="${base}:receta" aria-label="Ítem del catálogo">${opcionesRecetas(t.receta)}</select></td>
+      <td class="c-u"><input class="in" list="dl-unidades" data-k="${base}:unidad" value="${esc(t.unidad)}" aria-label="Unidad"></td>
+      <td class="c-cant"><div class="cant">${cant}</div></td>
+      <td class="c-pu">${pu}</td>
+      <td class="num fijo">${G.money(ct.monto)}</td>
+      <td class="acciones">${btnIco('up-t:' + e.id + ':' + t.id, 'arriba', 'Subir tarea')}${btnIco('down-t:' + e.id + ':' + t.id, 'abajo', 'Bajar tarea')}${btnIco('del-t:' + e.id + ':' + t.id, 'borrar', 'Eliminar tarea', 'peligro')}</td>
+    </tr>`;
+  }
+
+  /* ---------- Materiales ---------- */
+  function vistaMateriales() {
+    let h = `<div class="bloque"><h2>Materiales desde el catálogo</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:14px">Calculados con las recetas de los ítems usados en las tareas. "A comprar" redondea hacia arriba a la presentación comercial. Si escribís una cantidad o un precio, queda fijo para esta obra; vacío usa el valor calculado o el del catálogo.</p>`;
+    if (!C.materiales.length) h += `<div class="vacio">Todavía no hay materiales: asigná ítems del catálogo a las tareas.</div>`;
+    else {
+      h += `<div class="tabla-wrap"><table class="grid"><thead><tr><th>Material</th><th class="num">Necesario</th><th>Presentación</th><th class="num">A comprar</th><th class="num">Precio por presentación</th><th class="num">Subtotal</th></tr></thead><tbody>`;
+      let catAnt = null;
+      C.materiales.forEach(m => {
+        const i = m.insumo;
+        if (i.cat !== catAnt) { catAnt = i.cat; h += `<tr class="grupo"><td colspan="6">${esc(i.cat || 'Sin categoría')}</td></tr>`; }
+        const orig = m.origen.join(' · ');
+        h += `<tr>
+          <td class="fijo">${esc(i.nombre)}<span class="origen" title="${esc(orig)}">${esc(orig)}</span></td>
+          <td class="num fijo">${G.fmtQ(m.necesario, 2)} ${esc(G.u(i.unidad))}</td>
+          <td class="fijo">${esc(i.pres)}</td>
+          <td><div class="cant"><input class="in num" inputmode="decimal" data-k="c:${m.id}:cant" value="${m.ajustado ? G.inNum(m.comprar) : ''}" placeholder="${m.auto}" aria-label="Cantidad a comprar">${m.ajustado ? btnIco('reset-c:' + m.id + ':cant', 'volver', 'Volver al valor calculado', '', true) : ''}</div></td>
+          <td><div class="cant"><input class="in num" inputmode="decimal" data-k="c:${m.id}:precio" value="${m.precioObra ? G.inNum(m.precio) : ''}" placeholder="${m.precioCat != null ? G.inNum(m.precioCat) : 'sin precio'}" aria-label="Precio por presentación">${m.precioObra ? btnIco('reset-c:' + m.id + ':precio', 'volver', 'Usar el precio del catálogo', '', true) : ''}</div></td>
+          <td class="num fijo">${m.precio == null ? '<span class="chip marca">sin precio</span>' : G.money(m.subtotal)}</td>
+        </tr>`;
+      });
+      h += `</tbody><tfoot><tr class="total"><td colspan="5">Subtotal materiales del catálogo</td><td class="num">${G.money(C.matCatalogo)}</td></tr></tfoot></table></div>`;
+    }
+    h += `</div><div class="bloque"><h2>Materiales adicionales</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:14px">Artefactos, aberturas, griferías y todo lo que no sale de una receta.</p>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th style="width:44%">Descripción</th><th>Unidad</th><th class="num">Cantidad</th><th class="num">Precio unitario</th><th class="num">Subtotal</th><th></th></tr></thead><tbody>
+      ${obra.extras.map((x, i) => `<tr>
+        <td><input class="in" data-k="x:${x.id}:desc" value="${esc(x.desc)}" placeholder="Ej. Inodoro corto con tapa" aria-label="Descripción"></td>
+        <td><input class="in" list="dl-unidades" data-k="x:${x.id}:unidad" value="${esc(x.unidad)}" aria-label="Unidad"></td>
+        <td><input class="in num" inputmode="decimal" data-k="x:${x.id}:cant" value="${G.inNum(x.cant)}" aria-label="Cantidad"></td>
+        <td><input class="in num" inputmode="decimal" data-k="x:${x.id}:precio" value="${G.inNum(x.precio)}" aria-label="Precio unitario"></td>
+        <td class="num fijo">${G.money(C.extras[i].subtotal)}</td>
+        <td class="acciones">${btnIco('del-x:' + x.id, 'borrar', 'Eliminar', 'peligro')}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="vacio">Sin materiales adicionales.</td></tr>'}
+      </tbody><tfoot><tr><td colspan="4"><button class="btn chico" data-act="add-x">Agregar material</button></td><td class="num"><b>${G.money(C.matExtras)}</b></td><td></td></tr></tfoot></table></div></div>`;
+    return h;
+  }
+
+  /* ---------- Honorarios y adicionales ---------- */
+  function vistaHonorarios() {
+    const h = obra.honorarios;
+    return `<div class="bloque"><h2>Honorarios profesionales</h2>
+      <div class="form">
+        <label class="campo"><span>Porcentaje sobre la obra (%)</span><input class="in num" inputmode="decimal" data-k="h:pct" value="${G.inNum(h.pct)}"></label>
+        <label class="campo"><span>Se calcula sobre</span><select class="in" data-k="h:base">
+          <option value="mo"${h.base !== 'mo_mat' ? ' selected' : ''}>Mano de obra</option>
+          <option value="mo_mat"${h.base === 'mo_mat' ? ' selected' : ''}>Mano de obra y materiales</option></select></label>
+      </div>
+      <p class="muted" style="margin:0 0 10px">Base ${G.money(C.baseHon)} × ${G.fmtQ(N(h.pct) || 0, 2)}% = <b style="color:var(--ink)">${G.money(C.honorarios)}</b></p>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th style="width:60%">Concepto</th><th class="num">% de los honorarios</th><th class="num">Monto</th><th></th></tr></thead><tbody>
+      ${h.reparto.map((r, i) => `<tr>
+        <td><input class="in" data-k="hr:${r.id}:nombre" value="${esc(r.nombre)}" aria-label="Concepto"></td>
+        <td><input class="in num" inputmode="decimal" data-k="hr:${r.id}:pct" value="${G.inNum(r.pct)}" aria-label="Porcentaje"></td>
+        <td class="num fijo">${G.money(C.reparto[i].monto)}</td>
+        <td class="acciones">${btnIco('del-hr:' + r.id, 'borrar', 'Eliminar', 'peligro')}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td><button class="btn chico" data-act="add-hr">Agregar concepto</button></td>
+        <td class="num"><span class="chip${Math.abs(C.repartoSum - 100) < 0.01 ? ' ok' : ' marca'}">Suma ${G.fmtQ(C.repartoSum, 2)}%</span></td><td class="num"><b>${G.money(C.honorarios)}</b></td><td></td></tr></tfoot></table></div>
+    </div>
+
+    <div class="bloque"><h2>Adicionales</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:14px">Los porcentajes se aplican sobre el subtotal (mano de obra + materiales + honorarios = ${G.money(C.subtotal)}).</p>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th style="width:45%">Concepto</th><th>Tipo</th><th class="num">Valor</th><th class="num">Monto</th><th></th></tr></thead><tbody>
+      ${obra.adicionales.map((a, i) => `<tr>
+        <td><input class="in" data-k="a:${a.id}:nombre" value="${esc(a.nombre)}" aria-label="Concepto"></td>
+        <td><select class="in" data-k="a:${a.id}:tipo" aria-label="Tipo"><option value="pct"${a.tipo === 'pct' ? ' selected' : ''}>% del subtotal</option><option value="monto"${a.tipo !== 'pct' ? ' selected' : ''}>Monto fijo</option></select></td>
+        <td><input class="in num" inputmode="decimal" data-k="a:${a.id}:valor" value="${G.inNum(a.valor)}" aria-label="Valor"></td>
+        <td class="num fijo">${G.money(C.adicionales[i].monto)}</td>
+        <td class="acciones">${btnIco('del-a:' + a.id, 'borrar', 'Eliminar', 'peligro')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin adicionales.</td></tr>'}
+      </tbody><tfoot><tr><td colspan="3"><button class="btn chico" data-act="add-a">Agregar adicional</button></td><td class="num"><b>${G.money(C.adic)}</b></td><td></td></tr></tfoot></table></div>
+    </div>
+
+    <div class="bloque"><h2>Dólar de referencia</h2>
+      <div class="form">
+        <label class="campo"><span>Cotización ($ por US$ 1)</span><input class="in num" inputmode="decimal" data-k="usd:cot" value="${G.inNum(obra.usd.cot)}" placeholder="Sin cotización"></label>
+        <label class="campo"><span>Fuente</span><input class="in" data-k="usd:fuente" value="${esc(obra.usd.fuente)}"></label>
+        <label class="campo"><span>Fecha de la cotización</span><input class="in" type="date" data-k="usd:fecha" value="${esc(obra.usd.fecha)}"></label>
+      </div>
+      <p class="muted" style="margin:0;font-size:14px">Solo para mostrar el equivalente en dólares. Todos los importes se cargan en pesos.</p>
+    </div>`;
+  }
+
+  /* ---------- Rótulo ---------- */
+  function renderRotulo() {
+    const o = obra, hp = N(o.honorarios.pct) || 0;
+    const fecha = o.fecha ? new Date(o.fecha + 'T12:00').toLocaleDateString('es-AR') : '—';
+    $('#rotulo').innerHTML = `
+      <div class="rot-cab"><span class="muted" style="font-size:12px">Presupuesto</span><b>${esc(o.nombre)}</b>${o.cliente ? `<span class="muted">${esc(o.cliente)}</span>` : ''}</div>
+      <div class="rot-par"><div><small>Superficie</small>${C.sup ? G.fmtQ(C.sup, 2) + ' m²' : '—'}</div><div><small>Fecha</small>${fecha}</div></div>
+      <div class="rot-fila"><span>Mano de obra</span><span>${G.money(C.mo)}</span></div>
+      <div class="rot-fila"><span>Materiales</span><span>${G.money(C.mat)}</span></div>
+      <div class="rot-fila"><span>Honorarios (${G.fmtQ(hp, 2)}%)</span><span>${G.money(C.honorarios)}</span></div>
+      <div class="rot-fila"><span>Adicionales</span><span>${G.money(C.adic)}</span></div>
+      <div class="rot-total"><span>Total</span><b>${G.money(C.total)}</b></div>
+      <div class="rot-par"><div><small>Total en dólares</small>${C.totalUsd != null ? G.usd(C.totalUsd) : '—'}</div><div><small>Cotización</small>${C.cot ? G.money(C.cot, 2) : 'sin cargar'}</div></div>
+      <div class="rot-par"><div><small>Por m²</small>${C.m2 != null ? G.money(C.m2) : '—'}</div><div><small>US$ por m²</small>${C.usdM2 != null ? G.usd(C.usdM2) : '—'}</div></div>
+      ${C.avisos.length ? `<div class="rot-avisos">${C.avisos.map(a => `<div class="aviso" style="margin:4px 0">${esc(a)}</div>`).join('')}</div>` : ''}`;
+  }
+
+  /* ---------- Edición ---------- */
+  let pendiente = false;
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(() => {
+      pendiente = false;
+      const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+      render();
+      if (k) { const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); }
+    }, 0);
+  }
+  function cambiarModo(e, modo) {
+    if (e.modo === modo) return;
+    const ce = C.etapas[obra.etapas.indexOf(e)];
+    if (modo === 'porcentaje') {
+      // Conserva los importes: el monto de etapa pasa a ser el subtotal actual
+      if (N(e.monto) == null && ce.subtotal > 0) {
+        e.monto = Math.round(ce.subtotal * 100) / 100;
+        e.tareas.forEach((t, i) => t.pct = Math.round(ce.tareas[i].monto / ce.subtotal * 10000) / 100);
+      }
+    } else {
+      e.tareas.forEach((t, i) => { const ct = ce.tareas[i]; if (N(t.pu) == null && ct.cant && ct.monto) t.pu = Math.round(ct.monto / ct.cant * 100) / 100; });
+    }
+    e.modo = modo;
+  }
+  function aplicar(k, v) {
+    const p = k.split(':');
+    switch (p[0]) {
+      case 'o': obra[p[1]] = p[1] === 'superficie' ? N(v) : v; break;
+      case 'usd': obra.usd[p[1]] = p[1] === 'cot' ? N(v) : v; break;
+      case 'e': {
+        const e = etapa(p[1]); if (!e) return;
+        if (p[2] === 'monto') e.monto = N(v); else if (p[2] === 'modo') cambiarModo(e, v); else e[p[2]] = v;
+        break;
+      }
+      case 't': {
+        const e = etapa(p[1]), t = e && e.tareas.find(x => x.id === p[2]); if (!t) return;
+        const f = p[3];
+        if (f === 'receta') {
+          t.receta = v || null;
+          const r = receta(v);
+          if (r) { if (!t.desc) t.desc = r.nombre; t.unidad = r.unidad; }
+        } else if (['cant', 'pu', 'pct'].includes(f)) t[f] = N(v);
+        else t[f] = v;
+        break;
+      }
+      case 'x': { const x = obra.extras.find(y => y.id === p[1]); if (!x) return; x[p[2]] = ['cant', 'precio'].includes(p[2]) ? N(v) : v; break; }
+      case 'c': {
+        const id = p[1], c = obra.compras[id] || (obra.compras[id] = {});
+        c[p[2]] = N(v);
+        if (c.cant == null && c.precio == null) delete obra.compras[id];
+        break;
+      }
+      case 'h': if (p[1] === 'pct') obra.honorarios.pct = N(v); else obra.honorarios.base = v; break;
+      case 'hr': { const r = obra.honorarios.reparto.find(x => x.id === p[1]); if (!r) return; r[p[2]] = p[2] === 'pct' ? N(v) : v; break; }
+      case 'a': { const a = obra.adicionales.find(x => x.id === p[1]); if (!a) return; a[p[2]] = p[2] === 'valor' ? N(v) : v; break; }
+    }
+    guardarLocal(); programar();
+  }
+  function enfocar(sel) { setTimeout(() => { const n = document.querySelector(sel); if (n) { n.focus(); n.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); }
+
+  async function accion(a) {
+    const p = a.split(':'), act = p[0];
+    switch (act) {
+      case 'tab': tab = p[1]; render(); return;
+      case 'add-e': {
+        const e = { id: G.uid('e'), nombre: 'Etapa ' + (obra.etapas.length + 1), modo: 'unitario', monto: null, tareas: [] };
+        obra.etapas.push(e); guardarLocal(); render(); enfocar(`[data-k="e:${e.id}:nombre"]`); return;
+      }
+      case 'up-e': mover(obra.etapas, p[1], -1); break;
+      case 'down-e': mover(obra.etapas, p[1], 1); break;
+      case 'del-e': {
+        const e = etapa(p[1]);
+        if (e.tareas.length && !confirm(`¿Eliminar la etapa "${e.nombre}" con sus ${e.tareas.length} tareas?`)) return;
+        obra.etapas = obra.etapas.filter(x => x !== e); break;
+      }
+      case 'add-t': {
+        const e = etapa(p[1]); const t = { id: G.uid('t'), desc: '', receta: null, unidad: 'm2', cant: null, pu: null, pct: null, med: null };
+        e.tareas.push(t); guardarLocal(); render(); enfocar(`[data-k="t:${e.id}:${t.id}:desc"]`); return;
+      }
+      case 'up-t': mover(etapa(p[1]).tareas, p[2], -1); break;
+      case 'down-t': mover(etapa(p[1]).tareas, p[2], 1); break;
+      case 'del-t': {
+        const e = etapa(p[1]), t = e.tareas.find(x => x.id === p[2]);
+        if ((t.desc || t.receta) && !confirm(`¿Eliminar la tarea "${t.desc || 'sin descripción'}"?`)) return;
+        e.tareas = e.tareas.filter(x => x !== t); break;
+      }
+      case 'med': abrirMed(p[1], p[2]); return;
+      case 'add-x': {
+        const x = { id: G.uid('x'), desc: '', unidad: 'un', cant: 1, precio: null };
+        obra.extras.push(x); guardarLocal(); render(); enfocar(`[data-k="x:${x.id}:desc"]`); return;
+      }
+      case 'del-x': obra.extras = obra.extras.filter(x => x.id !== p[1]); break;
+      case 'reset-c': { const c = obra.compras[p[1]]; if (c) { c[p[2]] = null; if (c.cant == null && c.precio == null) delete obra.compras[p[1]]; } break; }
+      case 'add-hr': obra.honorarios.reparto.push({ id: G.uid('h'), nombre: 'Concepto nuevo', pct: 0 }); break;
+      case 'del-hr': obra.honorarios.reparto = obra.honorarios.reparto.filter(x => x.id !== p[1]); break;
+      case 'add-a': obra.adicionales.push({ id: G.uid('a'), nombre: 'Adicional', tipo: 'monto', valor: 0 }); break;
+      case 'del-a': obra.adicionales = obra.adicionales.filter(x => x.id !== p[1]); break;
+
+      case 'nueva': {
+        const n = prompt('Nombre de la obra nueva', 'Obra nueva'); if (n == null) return;
+        obra = G.nuevaObra(n.trim() || 'Obra nueva'); G.setObra(obra); G.setActual(obra.id); G.setSucio(clave(), true);
+        tab = 'datos'; render(); return;
+      }
+      case 'duplicar': {
+        const c = G.clone(obra); c.id = G.uid('obra'); c.nombre = obra.nombre + ' (copia)';
+        obra = c; G.setObra(obra); G.setActual(obra.id); G.setSucio(clave(), true); render(); G.toast('Obra duplicada.'); return;
+      }
+      case 'eliminar': {
+        if (!confirm(`¿Eliminar "${obra.nombre}" de este navegador?\nEl archivo JSON que hayas guardado no se borra.`)) return;
+        G.delObra(obra.id);
+        const l = G.listObras();
+        obra = l.length ? G.getObra(l[0].id) : G.nuevaObra('Obra nueva');
+        G.setObra(obra); G.setActual(obra.id); render(); return;
+      }
+      case 'abrir': {
+        try {
+          const r = await G.abrirArchivo(); if (!r) return;
+          if (r.data.tipo === 'catalogo') { G.toast('Ese archivo es un catálogo: abrilo desde Catálogo.', 'error'); return; }
+          if (r.data.tipo !== 'obra') { G.toast('Ese archivo no es una obra de Gestión de obra.', 'error'); return; }
+          const o = G.normalizarObra(r.data); if (!o.id) o.id = G.uid('obra');
+          if (G.getObra(o.id) && G.esSucio('obra:' + o.id) && !confirm(`"${o.nombre}" ya está abierta con cambios sin guardar. ¿Reemplazarla por la del archivo?`)) return;
+          G.setObra(o); await G.recordarArchivo('obra:' + o.id, r.handle, r.nombre);
+          obra = o; G.setActual(o.id); render(); G.toast('Obra abierta: ' + r.nombre);
+        } catch (e) { G.toast(e.message || 'No se pudo abrir el archivo.', 'error'); }
+        return;
+      }
+      case 'guardar': case 'guardar-como': {
+        try {
+          G.setObra(obra);
+          const n = await G.guardarArchivo(clave(), obra, G.slug(obra.nombre) + '.json', { como: act === 'guardar-como' });
+          if (n) { renderBarra(); G.toast('Obra guardada en ' + n); }
+        } catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        return;
+      }
+      case 'pdf': $('#dlg-pdf').showModal(); return;
+      default: return;
+    }
+    guardarLocal(); render();
+  }
+
+  /* ---------- Mediciones ---------- */
+  let med = null;
+  const filaVacia = () => ({ d: '', n: 1, l: null, a: null, h: null });
+  function abrirMed(eid, tid) {
+    const e = etapa(eid), ti = e.tareas.findIndex(x => x.id === tid), t = e.tareas[ti];
+    med = { eid, tid, rows: t.med && t.med.length ? G.clone(t.med) : [filaVacia()] };
+    $('#med-tarea').textContent = `${obra.etapas.indexOf(e) + 1}.${G.letra(ti)} ${t.desc || 'Tarea sin descripción'} (${G.u(t.unidad) || 'sin unidad'})`;
+    renderMed(); $('#dlg-med').showModal();
+    const f = $('#med-tb input'); if (f) f.focus();
+  }
+  const locs = () => G.mapaLocales(obra);
+  function totalMed() { const L = locs(); return med.rows.reduce((s, m) => s + G.parcialMedicion(m, L), 0); }
+  function renderMed() {
+    const L = locs();
+    $('#med-tb').innerHTML = med.rows.map((m, i) => `<tr>
+      <td><input class="in" data-m="${i}:d" value="${esc(m.d)}" placeholder="Ej. muro baño norte" aria-label="Descripción">${m.loc ? `<span class="chip" title="Se edita en Cómputo">${esc(L[m.loc] ? L[m.loc].nombre : 'local eliminado')}: ${esc(G.MEDIDAS[m.med || 'piso'].t)}</span>` : ''}</td>
+      ${['n', 'l', 'a', 'h'].map(f => m.loc && f !== 'n' ? '<td class="num fijo muted">—</td>' : `<td><input class="in num" inputmode="decimal" data-m="${i}:${f}" value="${G.inNum(m[f])}" aria-label="${{ n: 'Veces', l: 'Largo', a: 'Ancho', h: 'Alto' }[f]}"></td>`).join('')}
+      <td class="num fijo" id="med-p${i}">${G.fmtQ(G.parcialMedicion(m, L), 3)}</td>
+      <td class="acciones"><button class="ico peligro" data-mdel="${i}" aria-label="Quitar fila">${G.ICO.borrar}</button></td></tr>`).join('');
+    $('#med-total').textContent = G.fmtQ(totalMed(), 3);
+  }
+  $('#med-tb').addEventListener('input', e => {
+    const k = e.target.dataset.m; if (!k) return;
+    const [i, f] = k.split(':'); const m = med.rows[+i];
+    m[f] = f === 'd' ? e.target.value : N(e.target.value);
+    $('#med-p' + i).textContent = G.fmtQ(G.parcialMedicion(m, locs()), 3);
+    $('#med-total').textContent = G.fmtQ(totalMed(), 3);
+  });
+  $('#med-tb').addEventListener('click', e => {
+    const b = e.target.closest('[data-mdel]'); if (!b) return;
+    med.rows.splice(+b.dataset.mdel, 1); if (!med.rows.length) med.rows.push(filaVacia()); renderMed();
+  });
+  $('#med-add').addEventListener('click', () => {
+    const ult = med.rows[med.rows.length - 1];
+    med.rows.push(Object.assign(filaVacia(), ult ? { h: ult.h } : {})); renderMed();
+    const ins = document.querySelectorAll('#med-tb tr:last-child input'); if (ins[0]) ins[0].focus();
+  });
+  function cerrarMed() { $('#dlg-med').close(); med = null; }
+  $('#med-aplicar').addEventListener('click', () => {
+    const t = etapa(med.eid).tareas.find(x => x.id === med.tid);
+    const filas = med.rows.filter(r => r.loc || (r.d && r.d.trim()) || [r.l, r.a, r.h].some(v => v != null));
+    t.med = filas.length ? filas : null;
+    cerrarMed(); guardarLocal(); render();
+  });
+  $('#med-quitar').addEventListener('click', () => {
+    const t = etapa(med.eid).tareas.find(x => x.id === med.tid);
+    const tot = totalMed();
+    t.med = null; if (tot) t.cant = Math.round(tot * 1000) / 1000;
+    cerrarMed(); guardarLocal(); render(); G.toast('Mediciones quitadas: la cantidad queda cargada a mano.');
+  });
+  $('#med-cancelar').addEventListener('click', cerrarMed);
+  $('#med-x').addEventListener('click', cerrarMed);
+
+  /* ---------- PDF ---------- */
+  function opcionesPDF() { return { det: $('#o-det').checked, mat: $('#o-mat').checked, hon: $('#o-hon').checked, usd: $('#o-usd').checked, cond: $('#o-cond').checked }; }
+  function construirPDF(op) {
+    calcular();
+    const o = obra, M = G.money;
+    const fecha = o.fecha ? new Date(o.fecha + 'T12:00').toLocaleDateString('es-AR') : '';
+    const verUsd = op.usd && C.cot;
+    let s = 1;
+    let h = `<div class="pdf"><p class="p-marca"><b>KRAST</b> Studio · Arquitectura invisible</p>
+      <table class="p-rot">
+        <tr><td class="p-tit" rowspan="3"><small>Presupuesto de obra</small><b>${esc(o.nombre)}</b>${o.tipoObra ? esc(o.tipoObra) : ''}</td>
+          <td><small>Cliente</small>${esc(o.cliente || '—')}</td><td><small>Fecha</small>${fecha || '—'}</td></tr>
+        <tr><td><small>Ubicación</small>${esc(o.ubicacion || '—')}</td><td><small>Superficie cubierta</small>${C.sup ? G.fmtQ(C.sup, 2) + ' m²' : '—'}</td></tr>
+        <tr><td class="p-total" colspan="2"><small>Total presupuestado</small>${M(C.total)}${verUsd ? ` <span>(${G.usd(C.totalUsd)})</span>` : ''}</td></tr>
+      </table>`;
+
+    if (C.honorarios > 0) {
+      const base = o.honorarios.base === 'mo_mat' ? 'la mano de obra y los materiales' : 'la mano de obra';
+      h += `<h2>${s++}. Honorarios profesionales</h2><p class="p-nota">${G.fmtQ(N(o.honorarios.pct) || 0, 2)}% sobre ${base}.</p>
+        <table class="p-t"><thead><tr><th>Concepto</th><th class="n">Monto</th></tr></thead><tbody>`;
+      if (op.hon) o.honorarios.reparto.forEach((r, i) => { h += `<tr><td>${esc(r.nombre)}</td><td class="n">${M(C.reparto[i].monto)}</td></tr>`; });
+      h += `<tr class="sub"><td>Subtotal honorarios</td><td class="n">${M(C.honorarios)}</td></tr></tbody></table>`;
+    }
+
+    if (o.etapas.some(e => e.tareas.length)) {
+      h += `<h2>${s++}. Mano de obra</h2>`;
+      o.etapas.forEach((e, ei) => {
+        if (!e.tareas.length) return;
+        const ce = C.etapas[ei], cols = op.det ? 6 : 3;
+        h += `<table class="p-t"><thead><tr><th class="p-etapa" colspan="${cols}">Etapa ${ei + 1}. ${esc(e.nombre)}</th></tr>
+          <tr><th>Nº</th><th>Tarea</th>${op.det ? '<th class="n">Unid.</th><th class="n">Cantidad</th><th class="n">P. unitario</th>' : ''}<th class="n">Monto</th></tr></thead><tbody>`;
+        e.tareas.forEach((t, ti) => {
+          const ct = ce.tareas[ti];
+          h += `<tr><td class="c">${ct.codigo}</td><td>${esc(t.desc || (ct.receta && ct.receta.nombre) || '')}</td>
+            ${op.det ? `<td class="n">${esc(G.u(t.unidad))}</td><td class="n">${ct.cant ? G.fmtQ(ct.cant, 2) : '—'}</td><td class="n">${ct.pu != null && ct.cant ? M(ct.pu, 2) : '—'}</td>` : ''}
+            <td class="n">${M(ct.monto)}</td></tr>`;
+        });
+        h += `<tr class="sub"><td colspan="${cols - 1}">Subtotal etapa ${ei + 1}</td><td class="n">${M(ce.subtotal)}</td></tr></tbody></table>`;
+      });
+      h += `<table class="p-t"><tbody><tr class="sub"><td>Total mano de obra</td><td class="n">${M(C.mo)}</td></tr></tbody></table>`;
+    }
+
+    if (C.materiales.length || o.extras.length) {
+      h += `<h2>${s++}. Materiales</h2>`;
+      if (op.mat) {
+        h += `<table class="p-t"><thead><tr><th>Material</th><th>Presentación</th><th class="n">Cantidad</th><th class="n">Precio</th><th class="n">Subtotal</th></tr></thead><tbody>`;
+        C.materiales.forEach(m => {
+          h += `<tr><td>${esc(m.insumo.nombre)}</td><td>${esc(m.insumo.pres)}</td><td class="n">${G.fmtQ(m.comprar, 2)}</td>
+            <td class="n">${m.precio == null ? 'a cotizar' : M(m.precio, 2)}</td><td class="n">${m.precio == null ? '—' : M(m.subtotal)}</td></tr>`;
+        });
+        o.extras.forEach((x, i) => {
+          h += `<tr><td>${esc(x.desc)}</td><td>${esc(G.u(x.unidad))}</td><td class="n">${G.fmtQ(N(x.cant) || 0, 2)}</td>
+            <td class="n">${N(x.precio) == null ? 'a cotizar' : M(N(x.precio), 2)}</td><td class="n">${M(C.extras[i].subtotal)}</td></tr>`;
+        });
+        h += `<tr class="sub"><td colspan="4">Total materiales</td><td class="n">${M(C.mat)}</td></tr></tbody></table>`;
+      } else {
+        h += `<table class="p-t"><tbody><tr class="sub"><td>Total materiales</td><td class="n">${M(C.mat)}</td></tr></tbody></table>`;
+      }
+      if (C.sinPrecio) h += `<p class="p-nota">Los materiales "a cotizar" no están incluidos en el total.</p>`;
+    }
+
+    h += `<h2>${s++}. Resumen</h2><table class="p-t"><tbody>
+      ${C.honorarios > 0 ? `<tr><td>Honorarios profesionales</td><td class="n">${M(C.honorarios)}</td></tr>` : ''}
+      <tr><td>Mano de obra</td><td class="n">${M(C.mo)}</td></tr>
+      <tr><td>Materiales</td><td class="n">${M(C.mat)}</td></tr>
+      ${o.adicionales.map((a, i) => C.adicionales[i].monto ? `<tr><td>${esc(a.nombre)}${a.tipo === 'pct' ? ` (${G.fmtQ(N(a.valor) || 0, 2)}%)` : ''}</td><td class="n">${M(C.adicionales[i].monto)}</td></tr>` : '').join('')}
+      <tr class="tot"><td>Total</td><td class="n">${M(C.total)}</td></tr>
+      ${verUsd ? `<tr><td>Total en dólares</td><td class="n">${G.usd(C.totalUsd)}</td></tr>` : ''}
+      ${C.m2 != null ? `<tr><td>Valor por m²</td><td class="n">${M(C.m2)}${verUsd ? ` (${G.usd(C.usdM2)})` : ''}</td></tr>` : ''}
+    </tbody></table>`;
+    if (verUsd) h += `<p class="p-nota">Cotización de referencia: US$ 1 = ${M(C.cot, 2)}${o.usd.fuente ? ' (' + esc(o.usd.fuente) + ')' : ''}${o.usd.fecha ? ', ' + new Date(o.usd.fecha + 'T12:00').toLocaleDateString('es-AR') : ''}.</p>`;
+    if (op.cond && o.condiciones && o.condiciones.trim()) h += `<h2>Condiciones</h2><p>${esc(o.condiciones).replace(/\n/g, '<br>')}</p>`;
+    h += '</div>';
+    $('#print').innerHTML = h;
+  }
+  let imprimiendo = false;
+  $('#pdf-ok').addEventListener('click', () => {
+    construirPDF(opcionesPDF()); $('#dlg-pdf').close();
+    const titulo = document.title;
+    document.title = `Presupuesto - ${obra.nombre} - ${obra.fecha || G.hoy()}`;
+    imprimiendo = true;
+    setTimeout(() => { window.print(); document.title = titulo; imprimiendo = false; }, 60);
+  });
+  $('#pdf-cancelar').addEventListener('click', () => $('#dlg-pdf').close());
+  $('#pdf-x').addEventListener('click', () => $('#dlg-pdf').close());
+  window.addEventListener('beforeprint', () => { if (!imprimiendo) construirPDF(opcionesPDF()); });
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('change', e => {
+    if (e.target.id === 'sel-obra') {
+      const o = G.getObra(e.target.value); if (!o) return;
+      obra = o; G.setActual(o.id); render(); return;
+    }
+    const k = e.target.dataset && e.target.dataset.k; if (k) aplicar(k, e.target.value);
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    e.preventDefault(); accion(b.dataset.act);
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === 'gdo.catalogo') { cat = G.getCatalogo(); render(); }
+    if (e.key === 'gdo.obra.' + obra.id) { obra = G.getObra(obra.id) || obra; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

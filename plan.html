@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan de trabajos | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  #sel-obra { width: auto; min-width: 220px; border-color: var(--line); background: var(--surface); font-weight: 700; }
+  .herr { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .herr .in { border-color: var(--line); background: var(--surface); width: auto; min-width: 160px; padding: 5px 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); background: var(--surface); }
+  .seg button { font: inherit; font-size: 14px; border: none; background: none; padding: 5px 12px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: none; }
+  .seg button.activo { background: var(--ink); color: var(--bg); }
+
+  /* Franja de datos del plan */
+  .franja { display: flex; flex-wrap: wrap; border: 2px solid var(--ink); background: var(--surface); margin-bottom: 14px; }
+  .franja > div { padding: 8px 14px; border-right: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; }
+  .franja > div:last-child { border-right: none; }
+  .franja small { display: block; color: var(--muted); font-size: 12px; }
+  .franja b { font-size: 18px; font-family: var(--font-tit); font-weight: 600; }
+  .franja .in { border-color: var(--line); padding: 4px 6px; width: 150px; }
+  .franja .acc { margin-left: auto; flex-direction: row; gap: 6px; align-items: center; }
+
+  /* Cronograma */
+  table.cron td.c-t { min-width: 220px; }
+  table.cron td.c-g { width: 130px; }
+  table.cron td.c-n { width: 64px; }
+  table.cron td.c-dep { width: 92px; }
+  table.cron td.c-d { width: 132px; }
+  table.cron td.c-d .in { padding: 3px 2px; font-size: 13px; }
+  table.cron tr.grupo td .et-acc { float: right; font-weight: 400; }
+  table.cron tr.grupo td .et-f { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 10px; }
+  .sug { color: var(--muted); font-style: italic; }
+  .chip.atr { border-color: var(--danger); color: var(--danger); }
+  .chip.curso { border-color: var(--accent); color: var(--accent); }
+  .chip.fin { border-color: var(--ok); color: var(--ok); }
+  .fecha { white-space: nowrap; font-size: 13.5px; }
+  .fecha.real { font-weight: 700; }
+
+  /* Gantt */
+  .gantt { background: var(--surface); border: 1px solid var(--line); overflow-x: auto; position: relative; }
+  .g-fila { display: flex; min-height: 30px; border-bottom: 1px solid var(--line-2); }
+  .g-fila.etapa { background: var(--surface-2); font-weight: 700; }
+  .g-izq { position: sticky; left: 0; z-index: 2; background: inherit; flex: none; width: 300px; padding: 5px 10px; border-right: 1px solid var(--line);
+    font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background-color: var(--surface); }
+  .g-fila.etapa .g-izq { background-color: var(--surface-2); }
+  .g-izq .cod { color: var(--muted); margin-right: 6px; }
+  .g-der { position: relative; flex: none; }
+  .g-cab .g-izq, .g-cab { background: var(--surface-2); }
+  .g-cab .g-der { height: 44px; }
+  .g-mes, .g-sem { position: absolute; font-size: 11.5px; color: var(--muted); white-space: nowrap; padding-left: 4px; border-left: 1px solid var(--line); }
+  .g-mes { top: 0; height: 22px; line-height: 22px; font-weight: 700; color: var(--ink); }
+  .g-sem { top: 22px; height: 22px; line-height: 22px; }
+  .g-barra { position: absolute; top: 7px; height: 16px; border-radius: 3px; font-size: 11px; line-height: 16px; color: #fff; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+  .g-barra.pend { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+  .g-barra.curso { background: var(--accent); }
+  .g-barra.fin { background: var(--ok); }
+  .g-barra.atr { background: var(--danger); }
+  .g-barra.etapa { background: var(--mark); color: var(--ink); top: 10px; height: 10px; border-radius: 2px; }
+  .g-base { position: absolute; top: 25px; height: 3px; background: var(--muted); opacity: .55; border-radius: 2px; }
+  .g-hoy { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--danger); z-index: 1; pointer-events: none; }
+  .g-hoy span { position: absolute; top: 2px; left: 4px; font-size: 11px; color: var(--danger); font-weight: 700; background: var(--surface); padding: 0 3px; }
+  .leyenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; align-items: center; }
+  .leyenda i { display: inline-block; width: 22px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+
+  /* Encargos */
+  .alerta-vencido td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+  .alerta-semana td:first-child { box-shadow: inset 4px 0 0 var(--mark); }
+
+  /* Puntos clave */
+  .pc { background: var(--surface); border: 1px solid var(--line); margin-bottom: 10px; }
+  .pc.urgente { border-left: 4px solid var(--mark); }
+  .pc-cab { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .pc-cab h3 { flex: 1 1 260px; }
+  .pc-cab .cod { color: var(--muted); margin-right: 6px; }
+  .pc ul { list-style: none; margin: 0; padding: 6px 12px; }
+  .pc li { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 14.5px; }
+  .pc li.ok span.txt { color: var(--muted); text-decoration: line-through; }
+  .pc li .origen { font-size: 11.5px; color: var(--muted); }
+  .pc li .ico { margin-left: auto; }
+  .pc .nuevo { padding: 4px 12px 10px; }
+  .pc .nuevo .in { border-color: var(--line-2); max-width: 480px; }
+
+  /* Flujo */
+  .graf { background: var(--surface); border: 1px solid var(--line); padding: 10px 12px; margin-bottom: 14px; }
+  .graf h3 { margin-bottom: 6px; }
+  .graf svg { display: block; width: 100%; height: auto; font-family: var(--font); }
+  .graf .bar { fill: var(--accent); }
+  .graf .bar.previo { fill: var(--mark); }
+  .graf rect.hit:hover + .bar, .graf .bar:hover { fill: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+  .graf .eje { fill: var(--muted); font-size: 11px; }
+  .graf .grid { stroke: var(--line-2); stroke-width: 1; }
+  .graf .linea { fill: none; stroke: var(--accent); stroke-width: 2; }
+  .graf .pto { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  table.flujo tr.previo td { background: var(--mark-soft); }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">Obra</span>
+      <h1>Plan de trabajos</h1>
+      <p>Las tareas del presupuesto en el tiempo: duración, gremio y dependencias. Si una tarea se demora, cargás la fecha real y todo lo que depende de ella se corre solo.</p>
+    </div>
+  </div>
+
+  <div class="barra">
+    <label class="muted" for="sel-obra" style="font-size:13px">Obra</label>
+    <select class="in" id="sel-obra"></select>
+    <span class="sep"></span>
+    <button class="btn" data-act="abrir">Abrir archivo…</button>
+    <button class="btn pri" data-act="guardar">Guardar</button>
+    <button class="btn" data-act="guardar-como">Guardar como…</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="pdf">Exportar PDF</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <div id="franja"></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="avisos"></div>
+  <div id="contenido"></div>
+</main>
+
+<datalist id="dl-gremios"></datalist>
+
+<dialog id="dlg-pdf" aria-labelledby="pdf-titulo" style="max-width:520px">
+  <div class="dlg-cab"><h3 id="pdf-titulo">Exportar plan de trabajos</h3><button class="ico" id="pdf-x" aria-label="Cerrar">×</button></div>
+  <div class="dlg-cuerpo">
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Se abre el diálogo de impresión: elegí <b>Guardar como PDF</b>. Formato A4, Calibri.</p>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-cron" checked> Cronograma con barras</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-flujo" checked> Flujo de fondos por quincena</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-enc"> Encargos anticipados</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-pc"> Puntos clave pendientes (para llevar a obra)</label>
+  </div>
+  <div class="dlg-pie"><button class="btn" id="pdf-cancelar">Cancelar</button><button class="btn pri" id="pdf-ok">Exportar</button></div>
+</dialog>
+
+<div id="print"></div>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum, $ = s => document.querySelector(s);
+  let cat = G.getCatalogo();
+  let obra = null, C = null, P = null, F = null;
+  let tab = (location.hash || '').replace('#', '') || 'cronograma';
+  if (!['cronograma', 'gantt', 'encargos', 'puntos', 'flujo'].includes(tab)) tab = 'cronograma';
+  const f = { gremio: '', zoom: 'dias', pc: 'proximas' };
+  const clave = () => 'obra:' + obra.id;
+  const ESTADO = { pend: 'Por empezar', curso: 'En curso', fin: 'Terminada', atr: 'Demorada' };
+
+  G.nav('plan');
+  {
+    const id = G.getActual();
+    obra = id ? G.getObra(id) : null;
+    if (!obra) { const l = G.listObras(); if (l.length) obra = G.getObra(l[0].id); }
+    if (!obra) { obra = G.nuevaObra('Obra nueva'); G.setObra(obra); }
+    G.setActual(obra.id);
+  }
+
+  /* ---------- Ayudas ---------- */
+  const tareaDe = (eid, tid) => { const e = obra.etapas.find(x => x.id === eid); return e && e.tareas.find(t => t.id === tid); };
+  function calcular() { C = G.calcularObra(obra, cat); P = G.calcularPlan(obra, cat, C); F = G.calcularFlujo(obra, cat, C, P); }
+  function guardarLocal() { G.setObra(obra); G.setSucio(clave(), true); }
+  const FD = d => d ? G.fechaAR(G.d2s(d)) : '—';
+  const btnIco = (act, ico, label, cls = '') => `<button class="ico ${cls}" data-act="${act}" title="${label}" aria-label="${label}" tabindex="-1">${G.ICO[ico]}</button>`;
+  const chipEstado = x => `<span class="chip ${x.estado}">${ESTADO[x.estado]}</span>`;
+  const codigos = x => (x.t.plan.dep || []).map(id => P.porId[id] ? P.porId[id].codigo : null).filter(Boolean).join(', ');
+  const fmtM = n => n >= 1e6 ? G.fmtQ(n / 1e6, 2) + ' M' : n >= 1e3 ? G.fmtQ(n / 1e3, 0) + ' mil' : G.fmt(n, 0);
+
+  /* ---------- Render ---------- */
+  function render() { calcular(); renderBarra(); renderFranja(); renderTabs(); renderAvisos(); renderTab(); }
+  function renderBarra() {
+    $('#sel-obra').innerHTML = G.listObras().map(o => `<option value="${o.id}"${o.id === obra.id ? ' selected' : ''}>${esc(o.nombre)}</option>`).join('');
+    const a = G.getArchivo(clave()), s = G.esSucio(clave());
+    $('#estado').innerHTML = `<span class="punto${s ? ' sucio' : ''}"></span>${s ? 'Cambios sin guardar en archivo' : 'Guardado'}${a ? ' · ' + esc(a) : ' · sin archivo'}`;
+    const gs = new Set(G.GREMIOS); P.lista.forEach(x => x.gremio && gs.add(x.gremio));
+    $('#dl-gremios').innerHTML = [...gs].map(g => `<option value="${esc(g)}">`).join('');
+  }
+  function renderFranja() {
+    const b = obra.plan.base;
+    const atraso = P.finBase ? G.habilesEntre(G.masDias(P.finBase, 1), P.fin) - G.habilesEntre(G.masDias(P.fin, 1), P.finBase) : null;
+    $('#franja').innerHTML = `<div class="franja">
+      <div><small>Inicio de obra</small><input class="in" type="date" data-k="p:inicio" value="${esc(obra.plan.inicio || '')}" aria-label="Inicio de obra"></div>
+      <div><small>Fin estimado</small><b>${FD(P.fin)}</b></div>
+      <div><small>Duración</small><b>${P.duracion} días hábiles</b></div>
+      <div><small>Línea base${b ? ' del ' + G.fechaAR(b.fecha) : ''}</small><b>${P.finBase ? FD(P.finBase) : '—'}</b></div>
+      <div><small>Desvío</small><b style="color:${atraso > 0 ? 'var(--danger)' : 'inherit'}">${atraso == null ? '—' : atraso > 0 ? `+${atraso} días` : atraso < 0 ? `${atraso} días` : 'En fecha'}</b></div>
+      <div class="acc"><button class="btn chico" data-act="base">${b ? 'Actualizar línea base' : 'Fijar línea base'}</button>${b ? '<button class="btn chico" data-act="sin-base">Quitar</button>' : ''}</div>
+    </div>`;
+  }
+  function renderTabs() {
+    const encA = P.encargos.filter(e => e.alerta === 'vencido' || e.alerta === 'semana').length;
+    const pend = P.lista.reduce((s, x) => s + (x.puntos.length - x.puntosOk), 0);
+    const t = [['cronograma', 'Cronograma', P.lista.length], ['gantt', 'Gantt', ''], ['encargos', 'Encargos anticipados', encA ? encA + ' por encargar' : P.encargos.length],
+      ['puntos', 'Puntos clave', pend ? pend + ' pendientes' : ''], ['flujo', 'Flujo de fondos', '']];
+    $('#tabs').innerHTML = t.map(([id, n, c]) => `<button data-act="tab:${id}" class="${tab === id ? 'activo' : ''}">${n}${c !== '' ? `<span class="cuenta">${c}</span>` : ''}</button>`).join('');
+  }
+  function renderAvisos() {
+    const a = P.avisos.slice();
+    if (!obra.plan.inicio) a.unshift('Cargá la fecha de inicio de obra: mientras tanto el plan arranca hoy.');
+    const sinDur = P.lista.filter(x => x.sinDur).length;
+    if (sinDur && tab !== 'flujo') a.push(`${sinDur} tarea${sinDur > 1 ? 's' : ''} sin duración: se toman como 1 día. Cargá los días o un rendimiento.`);
+    $('#avisos').innerHTML = a.map(x => `<div class="aviso">${esc(x)}</div>`).join('');
+  }
+  function renderTab() {
+    location.replace('#' + tab);
+    $('#contenido').innerHTML = !P.lista.length && tab !== 'flujo'
+      ? '<div class="vacio bloque">La obra no tiene tareas. Cargá etapas y tareas en <a href="presupuesto.html">Presupuesto</a>.</div>'
+      : tab === 'cronograma' ? vistaCron() : tab === 'gantt' ? vistaGantt() : tab === 'encargos' ? vistaEncargos() : tab === 'puntos' ? vistaPuntos() : vistaFlujo();
+  }
+
+  /* ---------- Cronograma ---------- */
+  function vistaCron() {
+    const gremios = [...new Set(P.lista.map(x => x.gremio).filter(Boolean))].sort();
+    let h = `<div class="herr">
+      <select class="in" id="f-gremio" aria-label="Filtrar por gremio"><option value="">Todos los gremios</option>${gremios.map(g => `<option${f.gremio === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      <button class="btn" data-act="encadenar-todo">Encadenar todo en orden</button>
+      <span class="muted" style="font-size:13px">"Depende de": códigos separados por coma (ej. 1.a, 2.c). El desfase suma o resta días hábiles.</span></div>
+      <div class="tabla-wrap"><table class="grid cron"><thead><tr>
+        <th>Nº</th><th>Tarea</th><th>Gremio</th><th class="num">Cantidad</th><th class="num">Rend. por día</th><th class="num">Días</th>
+        <th>Depende de</th><th class="num">Desfase</th><th>Inicio</th><th>Fin</th><th>Inicio real</th><th>Fin real</th><th>Estado</th><th>Puntos</th></tr></thead><tbody>`;
+    obra.etapas.forEach((e, ei) => {
+      const xs = P.lista.filter(x => x.ei === ei && (!f.gremio || x.gremio === f.gremio));
+      if (!xs.length) return;
+      const todas = P.lista.filter(x => x.ei === ei);
+      const ini = todas.reduce((m, x) => !m || x.ini < m ? x.ini : m, null), fin = todas.reduce((m, x) => !m || x.fin > m ? x.fin : m, null);
+      h += `<tr class="grupo"><td colspan="14">Etapa ${ei + 1}. ${esc(e.nombre)}<span class="et-f">${FD(ini)} al ${FD(fin)}</span>
+        <span class="et-acc"><button class="btn chico" data-act="encadenar:${e.id}">Encadenar etapa</button></span></td></tr>`;
+      xs.forEach(x => {
+        const b = `pl:${e.id}:${x.id}`, p = x.t.plan, u = G.u(x.t.unidad);
+        h += `<tr>
+          <td class="cod">${x.codigo}</td>
+          <td class="c-t fijo">${esc(x.nombre)}</td>
+          <td class="c-g"><input class="in${x.gremioSug ? ' sug' : ''}" list="dl-gremios" data-k="${b}:gremio" value="${esc(p.gremio)}" placeholder="${esc(x.gremio)}" aria-label="Gremio"></td>
+          <td class="num fijo" style="white-space:nowrap">${x.ct.cant ? G.fmtQ(x.ct.cant, 2) + ' ' + esc(u) : '—'}</td>
+          <td class="c-n"><input class="in num" inputmode="decimal" data-k="${b}:rend" value="${G.inNum(p.rend)}" placeholder="${x.rend != null && N(p.rend) == null ? G.inNum(x.rend) : ''}" aria-label="Rendimiento por día" title="${esc(u || 'unidades')} por día"></td>
+          <td class="c-n"><input class="in num" inputmode="decimal" data-k="${b}:dias" value="${G.inNum(p.dias)}" placeholder="${x.durAuto != null ? x.durAuto : '1'}" aria-label="Días hábiles"></td>
+          <td class="c-dep"><input class="in" data-k="${b}:dep" value="${esc(codigos(x))}" placeholder="—" aria-label="Depende de"></td>
+          <td class="c-n"><input class="in num" inputmode="decimal" data-k="${b}:lag" value="${N(p.lag) ? G.inNum(p.lag) : ''}" placeholder="0" aria-label="Desfase en días hábiles"></td>
+          <td class="fijo fecha${x.real.ini ? ' real' : ''}">${FD(x.ini)}</td>
+          <td class="fijo fecha${x.real.fin ? ' real' : ''}">${FD(x.fin)}${x.atraso > 0 ? ` <span class="chip atr" title="Contra la línea base">+${x.atraso}</span>` : ''}</td>
+          <td class="c-d"><input class="in" type="date" data-k="${b}:iniR" value="${esc(p.iniR || '')}" aria-label="Inicio real"></td>
+          <td class="c-d"><input class="in" type="date" data-k="${b}:finR" value="${esc(p.finR || '')}" aria-label="Fin real"></td>
+          <td class="fijo">${chipEstado(x)}</td>
+          <td class="fijo">${x.puntos.length ? `<a href="#puntos" data-act="tab:puntos" class="chip${x.puntosOk === x.puntos.length ? ' ok' : ''}">${x.puntosOk}/${x.puntos.length}</a>` : '<span class="muted">—</span>'}</td>
+        </tr>`;
+      });
+    });
+    return h + `</tbody></table></div>
+      <p class="muted" style="font-size:13px;max-width:90ch">Días vacíos: se calculan con cantidad ÷ rendimiento (de la tarea o del ítem del catálogo). Las fechas en negrita son reales. Con la línea base fijada, el "+N" indica cuántos días hábiles se corrió el fin de cada tarea.</p>`;
+  }
+
+  /* ---------- Gantt ---------- */
+  function vistaGantt() {
+    const W = f.zoom === 'dias' ? 18 : 6;
+    let ini = P.lista.reduce((m, x) => x.ini < m ? x.ini : m, P.inicio);
+    let fin = P.lista.reduce((m, x) => { const a = x.base && x.base.fin > x.fin ? x.base.fin : x.fin; return a > m ? a : m; }, P.fin);
+    while (ini.getUTCDay() !== 1) ini = G.masDias(ini, -1);
+    fin = G.masDias(fin, 7);
+    const dias = Math.round((fin - ini) / 86400000) + 1, ancho = dias * W;
+    const pos = d => Math.round((d - ini) / 86400000) * W;
+    const fondo = `background-image:repeating-linear-gradient(90deg, transparent 0 ${5 * W}px, color-mix(in srgb, var(--line) 35%, transparent) ${5 * W}px ${7 * W}px), repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px ${7 * W}px);`;
+    let cab = '';
+    for (let d = new Date(ini); d <= fin; d = G.masDias(d, 1)) {
+      if (d.getUTCDate() === 1 || d.getTime() === ini.getTime()) cab += `<span class="g-mes" style="left:${pos(d)}px">${(m => m.charAt(0).toUpperCase() + m.slice(1))(d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' }))}</span>`;
+      if (d.getUTCDay() === 1 && (f.zoom === 'dias' || true)) cab += `<span class="g-sem" style="left:${pos(d)}px">${f.zoom === 'dias' ? d.getUTCDate() + '/' + (d.getUTCMonth() + 1) : d.getUTCDate()}</span>`;
+    }
+    const hoyIn = P.hoy >= ini && P.hoy <= fin;
+    let h = `<div class="herr"><span class="seg"><button data-act="zoom:dias" class="${f.zoom === 'dias' ? 'activo' : ''}">Días</button><button data-act="zoom:semanas" class="${f.zoom !== 'dias' ? 'activo' : ''}">Semanas</button></span>
+      <span class="muted" style="font-size:13px">Pasá el cursor sobre una barra para ver fechas y gremio. Fines de semana sombreados.</span></div>
+      <div class="gantt"><div style="width:${300 + ancho}px;position:relative">
+      <div class="g-fila g-cab"><div class="g-izq"><b>Tarea</b></div><div class="g-der" style="width:${ancho}px">${cab}</div></div>`;
+    obra.etapas.forEach((e, ei) => {
+      const xs = P.lista.filter(x => x.ei === ei); if (!xs.length) return;
+      const a = xs.reduce((m, x) => x.ini < m ? x.ini : m, xs[0].ini), b = xs.reduce((m, x) => x.fin > m ? x.fin : m, xs[0].fin);
+      h += `<div class="g-fila etapa"><div class="g-izq">${ei + 1}. ${esc(e.nombre)}</div><div class="g-der" style="width:${ancho}px;${fondo}">
+        <div class="g-barra etapa" style="left:${pos(a)}px;width:${pos(b) - pos(a) + W}px" title="${esc(e.nombre)}: ${FD(a)} al ${FD(b)}"></div></div></div>`;
+      xs.forEach(x => {
+        const tip = `${x.codigo} ${x.nombre}\n${FD(x.ini)} al ${FD(x.fin)} · ${G.habilesEntre(G.aHabil(x.ini), x.fin)} días hábiles${x.gremio ? '\nGremio: ' + x.gremio : ''}\n${ESTADO[x.estado]}${x.atraso > 0 ? ' · +' + x.atraso + ' días contra la línea base' : ''}`;
+        h += `<div class="g-fila"><div class="g-izq" title="${esc(x.nombre)}"><span class="cod">${x.codigo}</span>${esc(x.nombre)}</div><div class="g-der" style="width:${ancho}px;${fondo}">
+          ${x.base ? `<div class="g-base" style="left:${pos(x.base.ini)}px;width:${pos(x.base.fin) - pos(x.base.ini) + W}px" title="Línea base: ${FD(x.base.ini)} al ${FD(x.base.fin)}"></div>` : ''}
+          <div class="g-barra ${x.estado}" style="left:${pos(x.ini)}px;width:${Math.max(W, pos(x.fin) - pos(x.ini) + W)}px" title="${esc(tip)}">${pos(x.fin) - pos(x.ini) + W > 60 ? esc(x.gremio || x.codigo) : ''}</div></div></div>`;
+      });
+    });
+    if (hoyIn) h += `<div class="g-hoy" style="left:${300 + pos(P.hoy) + W / 2}px"><span>Hoy</span></div>`;
+    h += `</div></div>
+      <div class="leyenda"><span><i style="background:color-mix(in srgb, var(--accent) 55%, var(--surface))"></i>Por empezar</span><span><i style="background:var(--accent)"></i>En curso</span>
+        <span><i style="background:var(--ok)"></i>Terminada</span><span><i style="background:var(--danger)"></i>Demorada</span><span><i style="background:var(--mark);height:6px"></i>Etapa</span>
+        ${obra.plan.base ? '<span><i style="background:var(--muted);height:3px;opacity:.6"></i>Línea base</span>' : ''}</div>`;
+    return h;
+  }
+
+  /* ---------- Encargos ---------- */
+  function vistaEncargos() {
+    if (!obra.extras.length) return `<div class="vacio bloque">No hay materiales adicionales. Las aberturas, muebles, mesadas y artefactos se cargan en <a href="presupuesto.html">Presupuesto › Materiales</a>.</div>`;
+    const porX = Object.fromEntries(P.encargos.map(e => [e.x.id, e]));
+    const n = k => P.encargos.filter(e => e.alerta === k).length;
+    const opT = sel => '<option value="">Sin asignar</option>' + obra.etapas.map((e, ei) => `<optgroup label="Etapa ${ei + 1}. ${esc(e.nombre)}">` +
+      P.lista.filter(x => x.ei === ei).map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${x.codigo} ${esc(x.nombre)}</option>`).join('') + '</optgroup>').join('');
+    const AL = { vencido: '<span class="chip atr">Encargo vencido</span>', semana: '<span class="chip marca">Encargar esta semana</span>', proximo: '<span class="chip">En menos de 3 semanas</span>', lejano: '<span class="chip">Más adelante</span>', ok: '<span class="chip ok">Pedido</span>' };
+    let h = `<div class="franja"><div><small>Encargos vencidos</small><b style="color:${n('vencido') ? 'var(--danger)' : 'inherit'}">${n('vencido')}</b></div>
+      <div><small>Para encargar esta semana</small><b>${n('semana')}</b></div><div><small>Próximas 3 semanas</small><b>${n('proximo')}</b></div><div><small>Ya pedidos</small><b>${n('ok')}</b></div></div>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th>Material adicional</th><th class="num">Cant.</th><th>Se necesita para la tarea</th><th class="num">Anticipación (semanas)</th><th>Inicio de la tarea</th><th>Encargar antes del</th><th>Estado</th></tr></thead><tbody>`;
+    obra.extras.forEach(x => {
+      const en = porX[x.id];
+      h += `<tr class="${en ? 'alerta-' + en.alerta : ''}">
+        <td class="fijo">${esc(x.desc || 'Material sin descripción')}</td><td class="num fijo">${G.fmtQ(N(x.cant) || 0, 2)} ${esc(G.u(x.unidad))}</td>
+        <td><select class="in" data-k="x:${x.id}:tarea" aria-label="Tarea">${opT(x.tarea)}</select></td>
+        <td style="width:110px"><input class="in num" inputmode="decimal" data-k="x:${x.id}:anticip" value="${G.inNum(x.anticip)}" placeholder="0" aria-label="Semanas de anticipación"></td>
+        <td class="fijo fecha">${en && en.tarea ? FD(en.tarea.ini) : '—'}</td>
+        <td class="fijo fecha"><b>${en && en.cuando ? FD(en.cuando) : '—'}</b></td>
+        <td class="fijo">${en ? AL[en.alerta] : '<span class="muted" style="font-size:13px">Asigná la tarea</span>'}</td></tr>`;
+    });
+    return h + `</tbody></table></div>
+      <p class="muted" style="font-size:13px;max-width:90ch">Anticipación: cuántas semanas antes del inicio de la tarea hay que encargarlo (aberturas, muebles, mesadas, artefactos importados). Cuando lo marcás como Pedido en <a href="compras.html">Compras</a>, deja de avisar.</p>`;
+  }
+
+  /* ---------- Puntos clave ---------- */
+  function vistaPuntos() {
+    const lim = G.masDias(P.hoy, 21);
+    let xs = P.lista.slice().sort((a, b) => a.ini - b.ini || a.codigo.localeCompare(b.codigo));
+    if (f.pc === 'proximas') xs = xs.filter(x => x.estado !== 'fin' && x.ini <= lim);
+    if (f.pc === 'pend') xs = xs.filter(x => x.puntosOk < x.puntos.length);
+    let h = `<div class="herr"><span class="seg">
+        <button data-act="pc:proximas" class="${f.pc === 'proximas' ? 'activo' : ''}">Próximas 3 semanas</button>
+        <button data-act="pc:pend" class="${f.pc === 'pend' ? 'activo' : ''}">Con pendientes</button>
+        <button data-act="pc:todas" class="${f.pc === 'todas' ? 'activo' : ''}">Todas</button></span>
+      <span class="muted" style="font-size:13px">Lo que tiene que estar listo antes de arrancar cada tarea. Los puntos del catálogo se editan en <a href="catalogo.html">Catálogo › Ítems</a>.</span></div>`;
+    if (!xs.length) h += '<div class="vacio bloque">No hay tareas en esta selección.</div>';
+    xs.forEach(x => {
+      const own = x.t.puntos || [], deRec = x.puntos.length - own.length;
+      const urg = x.estado !== 'fin' && x.ini <= G.masDias(P.hoy, 7) && x.puntosOk < x.puntos.length;
+      h += `<section class="pc${urg ? ' urgente' : ''}"><div class="pc-cab"><h3><span class="cod">${x.codigo}</span>${esc(x.nombre)}</h3>
+        <span class="muted" style="font-size:13px">${esc(x.gremio || 'Sin gremio')} · ${FD(x.ini)} al ${FD(x.fin)}</span>${chipEstado(x)}
+        ${x.puntos.length ? `<span class="chip${x.puntosOk === x.puntos.length ? ' ok' : ''}">${x.puntosOk}/${x.puntos.length}</span>` : ''}</div><ul>`;
+      x.puntos.forEach((q, i) => {
+        const ok = x.t.puntosOk[q];
+        h += `<li class="${ok ? 'ok' : ''}"><input type="checkbox" data-k="pk:${x.e.id}:${x.id}:${i}"${ok ? ' checked' : ''} aria-label="${esc(q)}"><span class="txt">${esc(q)}</span>
+          ${ok ? `<span class="origen">${G.fechaAR(ok)}</span>` : ''}${i < deRec ? '<span class="origen">del catálogo</span>' : btnIco(`del-pn:${x.e.id}:${x.id}:${i - deRec}`, 'borrar', 'Quitar punto', 'peligro')}</li>`;
+      });
+      if (!x.puntos.length) h += '<li class="muted" style="font-size:13.5px">Sin puntos clave.</li>';
+      h += `</ul><div class="nuevo"><input class="in" data-k="pn:${x.e.id}:${x.id}" placeholder="Agregar un punto para esta tarea y Enter" aria-label="Agregar punto clave"></div></section>`;
+    });
+    const locs = obra.locales.filter(l => l.art.length);
+    if (locs.length) {
+      h += `<h2 style="margin:22px 0 8px">Instalaciones por ambiente</h2><p class="muted" style="margin:0 0 8px;font-size:14px">Verificar antes de tapar paredes y cielorrasos. Se cargan en <a href="computo.html">Cómputo › Instalaciones por local</a>.</p>`;
+      locs.forEach(l => {
+        const ok = l.art.filter(a => a.ok).length;
+        h += `<section class="pc"><div class="pc-cab"><h3>${esc(l.nombre || 'Local sin nombre')}</h3><span class="chip${ok === l.art.length ? ' ok' : ''}">${ok}/${l.art.length}</span></div><ul>`;
+        l.art.forEach((a, i) => {
+          const d = G.ART[a.a] || { t: '?' };
+          const bo = [['af', 'agua fría'], ['ac', 'agua caliente'], ['de', 'desagüe'], ['el', 'eléctrica'], ['gs', 'gas']].filter(([k]) => d[k]).map(([, t]) => t).join(', ');
+          h += `<li class="${a.ok ? 'ok' : ''}"><input type="checkbox" data-k="ia:${l.id}:${i}:ok"${a.ok ? ' checked' : ''} aria-label="${esc(d.t)}"><span class="txt">${(N(a.n) || 1) > 1 ? N(a.n) + ' × ' : ''}${esc(d.t)}: ${esc(bo)}${d.nota ? ' (' + esc(d.nota) + ')' : ''}</span></li>`;
+        });
+        h += '</ul></section>';
+      });
+    }
+    return h;
+  }
+
+  /* ---------- Flujo de fondos ---------- */
+  function grafBarras(filas) {
+    const W = 1000, H = 230, L = 64, R = 10, T = 12, B = 40, pw = W - L - R, ph = H - T - B;
+    const max = Math.max(...filas.map(x => x.total), 1);
+    const crudo = max / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
+    const paso = [1, 2, 2.5, 5, 10].map(k => k * mag).find(v => v >= crudo), nT = Math.ceil(max / paso), top = paso * nT;
+    const bw = pw / filas.length, barW = Math.min(72, bw * .7), gap = bw - barW;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monto por quincena">`;
+    for (let i = 0; i <= nT; i++) { const y = T + ph - ph * i / nT; s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="eje" x="${L - 6}" y="${y + 4}" text-anchor="end">${fmtM(paso * i)}</text>`; }
+    filas.forEach((x, i) => {
+      const h = ph * x.total / top, xx = L + i * bw + gap / 2, y = T + ph - h;
+      const tip = `${x.previo ? 'Previo al inicio' : x.et.corto + ' (' + x.et.rango + ')'}\nTotal ${G.money(x.total)}\nMano de obra ${G.money(x.mo)} · Materiales ${G.money(x.mat)}\nHonorarios ${G.money(x.hon)} · Adicionales ${G.money(x.adic)}`;
+      s += `<g><title>${esc(tip)}</title><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${ph}" fill="transparent"/>${h > 0 ? `<rect class="bar${x.previo ? ' previo' : ''}" x="${xx}" y="${y}" width="${bw - gap}" height="${h}" rx="3"/>` : ''}</g>`;
+      if (filas.length <= 14 || i % Math.ceil(filas.length / 14) === 0) s += `<text class="eje" x="${xx + (bw - gap) / 2}" y="${H - B + 16}" text-anchor="middle">${x.previo ? 'Previo' : esc(x.et.corto)}</text>`;
+    });
+    return s + '</svg>';
+  }
+  function grafCurva(filas) {
+    const W = 1000, H = 200, L = 64, R = 40, T = 12, B = 36, pw = W - L - R, ph = H - T - B;
+    const n = filas.length, X = i => L + (n === 1 ? pw / 2 : pw * i / (n - 1)), Y = v => T + ph - ph * v;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Inversión acumulada">`;
+    for (let i = 0; i <= 4; i++) { const y = Y(i / 4); s += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text class="eje" x="${L - 6}" y="${y + 4}" text-anchor="end">${i * 25}%</text>`; }
+    s += `<path class="linea" d="${filas.map((x, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.pct).toFixed(1)).join(' ')}"/>`;
+    filas.forEach((x, i) => {
+      s += `<g><title>${esc((x.previo ? 'Previo al inicio' : x.et.corto) + ': ' + G.fmt(x.pct * 100, 1) + '% · ' + G.money(x.acum))}</title><circle cx="${X(i)}" cy="${Y(x.pct)}" r="10" fill="transparent"/><circle class="pto" cx="${X(i)}" cy="${Y(x.pct)}" r="4"/></g>`;
+      if (n <= 14 || i % Math.ceil(n / 14) === 0) s += `<text class="eje" x="${X(i)}" y="${H - B + 16}" text-anchor="middle">${x.previo ? 'Previo' : esc(x.et.corto)}</text>`;
+    });
+    return s + '</svg>';
+  }
+  function vistaFlujo() {
+    if (!F.filas.length || !F.total) return '<div class="vacio bloque">Todavía no hay montos para repartir: cargá precios en el presupuesto.</div>';
+    const cot = N(obra.usd.cot), maxQ = F.filas.reduce((m, x) => x.total > m.total ? x : m, F.filas[0]);
+    let h = `<div class="franja"><div><small>Total de la obra</small><b>${G.money(F.total)}</b></div>
+      <div><small>Quincenas</small><b>${F.filas.length}</b></div>
+      <div><small>Quincena más cargada</small><b>${G.money(maxQ.total)}</b></div>
+      <div><small>Promedio por quincena</small><b>${G.money(F.total / F.filas.length)}</b></div>
+      ${cot ? `<div><small>Total en dólares</small><b>${G.usd(F.total / cot)}</b></div>` : ''}</div>
+      <div class="graf"><h3>Lo que necesita el cliente cada quincena</h3>${grafBarras(F.filas)}</div>
+      <div class="graf"><h3>Inversión acumulada</h3>${grafCurva(F.filas)}</div>
+      <div class="tabla-wrap"><table class="grid flujo"><thead><tr><th>Quincena</th><th>Días</th><th class="num">Mano de obra</th><th class="num">Materiales</th><th class="num">Honorarios</th><th class="num">Adicionales</th><th class="num">Total</th><th class="num">Acumulado</th><th class="num">%</th>${cot ? '<th class="num">US$</th>' : ''}</tr></thead><tbody>`;
+    F.filas.forEach(x => {
+      h += `<tr class="${x.previo ? 'previo' : ''}"><td class="fijo"><b>${x.previo ? 'Previo al inicio' : esc(x.et.corto)}</b></td><td class="fijo muted">${x.previo ? 'compras anticipadas' : esc(x.et.rango)}</td>
+        <td class="num fijo">${G.money(x.mo)}</td><td class="num fijo">${G.money(x.mat)}</td><td class="num fijo">${G.money(x.hon)}</td><td class="num fijo">${G.money(x.adic)}</td>
+        <td class="num fijo"><b>${G.money(x.total)}</b></td><td class="num fijo">${G.money(x.acum)}</td><td class="num fijo">${G.fmt(x.pct * 100, 1)}%</td>${cot ? `<td class="num fijo">${G.usd(x.total / cot)}</td>` : ''}</tr>`;
+    });
+    return h + `</tbody><tfoot><tr class="total"><td colspan="2">Total</td><td class="num">${G.money(F.filas.reduce((s, x) => s + x.mo, 0))}</td><td class="num">${G.money(F.filas.reduce((s, x) => s + x.mat, 0))}</td>
+      <td class="num">${G.money(F.filas.reduce((s, x) => s + x.hon, 0))}</td><td class="num">${G.money(F.filas.reduce((s, x) => s + x.adic, 0))}</td><td class="num">${G.money(F.total)}</td><td></td><td></td>${cot ? '<td></td>' : ''}</tr></tfoot></table></div>
+      <p class="muted" style="font-size:13px;max-width:90ch">Mano de obra repartida en los días hábiles de cada tarea. Materiales en la quincena anterior al inicio de la tarea (los encargos anticipados, en la fecha de encargo). Honorarios en proporción a la mano de obra y adicionales en proporción al resto. Es una previsión para el cliente, que paga materiales y mano de obra directamente.</p>`;
+  }
+
+  /* ---------- Edición ---------- */
+  let pendiente = false;
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(() => {
+      pendiente = false;
+      const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+      render();
+      if (k) { const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); }
+    }, 0);
+  }
+  function aplicar(k, v) {
+    const p = k.split(':');
+    if (p[0] === 'p') obra.plan.inicio = v || null;
+    else if (p[0] === 'pl') {
+      const t = tareaDe(p[1], p[2]); if (!t) return; const pl = t.plan, fl = p[3];
+      if (fl === 'dep') {
+        const cods = v.split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean), ids = [], malos = [];
+        cods.forEach(c => { const x = P.lista.find(y => y.codigo.toLowerCase() === c); if (x && x.id !== t.id) ids.push(x.id); else malos.push(c); });
+        pl.dep = [...new Set(ids)];
+        if (malos.length) G.toast(`No encontré la tarea ${malos.join(', ')}.`, 'error');
+      } else if (fl === 'gremio') pl.gremio = v.trim();
+      else if (fl === 'iniR' || fl === 'finR') pl[fl] = v || null;
+      else pl[fl] = N(v);
+    } else if (p[0] === 'x') {
+      const x = obra.extras.find(y => y.id === p[1]); if (!x) return;
+      if (p[2] === 'tarea') x.tarea = v || null; else x.anticip = N(v);
+    } else if (p[0] === 'pk') {
+      const t = tareaDe(p[1], p[2]), x = P.porId[p[2]]; if (!t || !x) return;
+      const q = x.puntos[+p[3]]; if (!q) return;
+      if (v === true) t.puntosOk[q] = G.hoy(); else delete t.puntosOk[q];
+    } else if (p[0] === 'pn') {
+      const t = tareaDe(p[1], p[2]), txt = String(v).trim(); if (!t || !txt) return;
+      if (!t.puntos.includes(txt)) t.puntos.push(txt);
+      guardarLocal(); render(); const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); return;
+    } else if (p[0] === 'ia') {
+      const l = obra.locales.find(x => x.id === p[1]); const a = l && l.art[+p[2]]; if (a) a.ok = v === true;
+    }
+    guardarLocal(); programar();
+  }
+  function encadenar(e) {
+    const ei = obra.etapas.indexOf(e);
+    e.tareas.forEach((t, i) => {
+      if (i > 0) t.plan.dep = [e.tareas[i - 1].id];
+      else {
+        const prev = obra.etapas.slice(0, ei).reverse().find(x => x.tareas.length);
+        t.plan.dep = prev ? [prev.tareas[prev.tareas.length - 1].id] : [];
+      }
+    });
+  }
+
+  async function accion(a) {
+    const p = a.split(':'), act = p[0];
+    switch (act) {
+      case 'tab': tab = p[1]; render(); window.scrollTo({ top: 0 }); return;
+      case 'zoom': f.zoom = p[1]; renderTab(); return;
+      case 'pc': f.pc = p[1]; renderTab(); return;
+      case 'encadenar': {
+        const e = obra.etapas.find(x => x.id === p[1]);
+        if (e.tareas.some((t, i) => i > 0 && t.plan.dep.length) && !confirm(`Las tareas de "${e.nombre}" ya tienen dependencias. ¿Reemplazarlas por el orden de la lista?`)) return;
+        encadenar(e); break;
+      }
+      case 'encadenar-todo': {
+        if (P.lista.some(x => x.t.plan.dep.length) && !confirm('Esto reemplaza todas las dependencias: cada tarea va a empezar cuando termine la anterior, en el orden del presupuesto. ¿Continuar?')) return;
+        obra.etapas.forEach(encadenar); break;
+      }
+      case 'base': {
+        if (obra.plan.base && !confirm('¿Reemplazar la línea base actual por las fechas de hoy?')) return;
+        obra.plan.base = { fecha: G.hoy(), t: Object.fromEntries(P.lista.map(x => [x.id, { ini: G.d2s(x.ini), fin: G.d2s(x.fin) }])) };
+        G.toast('Línea base fijada con las fechas actuales.'); break;
+      }
+      case 'sin-base': if (!confirm('¿Quitar la línea base?')) return; obra.plan.base = null; break;
+      case 'del-pn': { const t = tareaDe(p[1], p[2]); const q = t.puntos[+p[3]]; t.puntos.splice(+p[3], 1); delete t.puntosOk[q]; break; }
+      case 'abrir': {
+        try {
+          const r = await G.abrirArchivo(); if (!r) return;
+          if (r.data.tipo !== 'obra') { G.toast('Ese archivo no es una obra de Gestión de obra.', 'error'); return; }
+          const o = G.normalizarObra(r.data); if (!o.id) o.id = G.uid('obra');
+          if (G.getObra(o.id) && G.esSucio('obra:' + o.id) && !confirm(`"${o.nombre}" ya está abierta con cambios sin guardar. ¿Reemplazarla por la del archivo?`)) return;
+          G.setObra(o); await G.recordarArchivo('obra:' + o.id, r.handle, r.nombre);
+          obra = o; G.setActual(o.id); render(); G.toast('Obra abierta: ' + r.nombre);
+        } catch (e) { G.toast(e.message || 'No se pudo abrir el archivo.', 'error'); }
+        return;
+      }
+      case 'guardar': case 'guardar-como': {
+        try {
+          G.setObra(obra);
+          const n = await G.guardarArchivo(clave(), obra, G.slug(obra.nombre) + '.json', { como: act === 'guardar-como' });
+          if (n) { renderBarra(); G.toast('Obra guardada en ' + n); }
+        } catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        return;
+      }
+      case 'pdf': $('#dlg-pdf').showModal(); return;
+      default: return;
+    }
+    guardarLocal(); render();
+  }
+
+  /* ---------- PDF ---------- */
+  function construirPDF(op) {
+    calcular();
+    const o = obra, M = G.money;
+    let s = 1;
+    let h = `<div class="pdf"><p class="p-marca"><b>KRAST</b> Studio · Arquitectura invisible</p>
+      <table class="p-rot">
+        <tr><td class="p-tit" rowspan="2"><small>Plan de trabajos</small><b>${esc(o.nombre)}</b>${o.tipoObra ? esc(o.tipoObra) : ''}</td>
+          <td><small>Cliente</small>${esc(o.cliente || '—')}</td><td><small>Emitido</small>${new Date().toLocaleDateString('es-AR')}</td></tr>
+        <tr><td><small>Inicio de obra</small>${FD(P.inicio)}</td><td><small>Fin estimado</small>${FD(P.fin)} (${P.duracion} días hábiles)</td></tr>
+      </table>`;
+    if (op.cron) {
+      const t0 = P.inicio.getTime(), tot = Math.max(1, (P.fin - P.inicio) / 86400000 + 1);
+      h += `<h2>${s++}. Cronograma</h2><table class="p-t"><thead><tr><th>Nº</th><th>Tarea</th><th>Gremio</th><th class="n">Días</th><th>Inicio</th><th>Fin</th><th style="width:30%">Período</th></tr></thead><tbody>`;
+      obra.etapas.forEach((e, ei) => {
+        const xs = P.lista.filter(x => x.ei === ei); if (!xs.length) return;
+        h += `<tr><td colspan="7" style="font-weight:700;padding-top:6px">Etapa ${ei + 1}. ${esc(e.nombre)}</td></tr>`;
+        xs.forEach(x => {
+          const l = Math.max(0, (x.ini - t0) / 86400000 / tot * 100), w = Math.max(1.2, ((x.fin - x.ini) / 86400000 + 1) / tot * 100);
+          h += `<tr><td class="c">${x.codigo}</td><td>${esc(x.nombre)}</td><td>${esc(x.gremio)}</td><td class="n">${G.habilesEntre(G.aHabil(x.ini), x.fin)}</td><td>${FD(x.ini)}</td><td>${FD(x.fin)}</td>
+            <td><div style="position:relative;height:9px;background:#F2EEE8"><div style="position:absolute;left:${l}%;width:${Math.min(w, 100 - l)}%;top:0;bottom:0;background:#1F4D3A"></div></div></td></tr>`;
+        });
+      });
+      h += '</tbody></table>';
+    }
+    if (op.flujo && F.filas.length && F.total) {
+      const cot = N(o.usd.cot);
+      h += `<h2>${s++}. Flujo de fondos por quincena</h2><div class="graf" style="border:none;padding:0">${grafBarras(F.filas)}</div>
+        <table class="p-t"><thead><tr><th>Quincena</th><th class="n">Mano de obra</th><th class="n">Materiales</th><th class="n">Honorarios</th><th class="n">Adicionales</th><th class="n">Total</th><th class="n">Acumulado</th><th class="n">%</th>${cot ? '<th class="n">US$</th>' : ''}</tr></thead><tbody>
+        ${F.filas.map(x => `<tr><td>${x.previo ? 'Previo al inicio' : esc(x.et.corto) + ' (' + x.et.rango + ')'}</td><td class="n">${M(x.mo)}</td><td class="n">${M(x.mat)}</td><td class="n">${M(x.hon)}</td><td class="n">${M(x.adic)}</td><td class="n"><b>${M(x.total)}</b></td><td class="n">${M(x.acum)}</td><td class="n">${G.fmt(x.pct * 100, 1)}%</td>${cot ? `<td class="n">${G.usd(x.total / cot)}</td>` : ''}</tr>`).join('')}
+        <tr class="tot"><td>Total</td><td colspan="4"></td><td class="n">${M(F.total)}</td><td colspan="${cot ? 3 : 2}"></td></tr></tbody></table>
+        <p class="p-nota">Previsión de fondos: los materiales se compran en la quincena anterior al inicio de cada tarea y la mano de obra se paga a medida que avanza. Las fechas pueden variar con el avance real de la obra.</p>`;
+    }
+    if (op.enc && P.encargos.length) {
+      h += `<h2>${s++}. Encargos anticipados</h2><table class="p-t"><thead><tr><th>Material</th><th>Para la tarea</th><th class="n">Semanas</th><th>Encargar antes del</th><th>Estado</th></tr></thead><tbody>
+        ${P.encargos.map(e => `<tr><td>${esc(e.x.desc)}</td><td>${e.tarea ? e.tarea.codigo + ' ' + esc(e.tarea.nombre) : '—'}</td><td class="n">${G.fmtQ(e.sem, 1)}</td><td>${FD(e.cuando)}</td><td>${e.est === 'pendiente' ? 'Pendiente' : 'Pedido'}</td></tr>`).join('')}</tbody></table>`;
+    }
+    if (op.pc) {
+      const xs = P.lista.filter(x => x.puntosOk < x.puntos.length).sort((a, b) => a.ini - b.ini);
+      if (xs.length) {
+        h += `<h2>${s++}. Puntos clave pendientes</h2>`;
+        xs.forEach(x => {
+          h += `<p style="margin:8px 0 2px;font-weight:700">${x.codigo} ${esc(x.nombre)} <span style="font-weight:400;color:#555">· ${FD(x.ini)}${x.gremio ? ' · ' + esc(x.gremio) : ''}</span></p>`;
+          h += x.puntos.filter(q => !x.t.puntosOk[q]).map(q => `<p style="margin:1px 0 1px 12px">☐ ${esc(q)}</p>`).join('');
+        });
+      }
+    }
+    $('#print').innerHTML = h + '</div>';
+  }
+  const opPDF = () => ({ cron: $('#o-cron').checked, flujo: $('#o-flujo').checked, enc: $('#o-enc').checked, pc: $('#o-pc').checked });
+  let imprimiendo = false;
+  $('#pdf-ok').addEventListener('click', () => {
+    construirPDF(opPDF()); $('#dlg-pdf').close();
+    const t = document.title; document.title = `Plan de trabajos - ${obra.nombre} - ${G.hoy()}`;
+    imprimiendo = true; setTimeout(() => { window.print(); document.title = t; imprimiendo = false; }, 60);
+  });
+  $('#pdf-cancelar').addEventListener('click', () => $('#dlg-pdf').close());
+  $('#pdf-x').addEventListener('click', () => $('#dlg-pdf').close());
+  window.addEventListener('beforeprint', () => { if (!imprimiendo) construirPDF(opPDF()); });
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('change', e => {
+    if (e.target.id === 'sel-obra') { const o = G.getObra(e.target.value); if (o) { obra = o; G.setActual(o.id); render(); } return; }
+    if (e.target.id === 'f-gremio') { f.gremio = e.target.value; renderTab(); return; }
+    const k = e.target.dataset && e.target.dataset.k; if (k) aplicar(k, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.dataset && (e.target.dataset.k || '').startsWith('pn:')) { e.preventDefault(); aplicar(e.target.dataset.k, e.target.value); }
+  });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; e.preventDefault(); accion(b.dataset.act); });
+  window.addEventListener('storage', e => {
+    if (e.key === 'gdo.catalogo') { cat = G.getCatalogo(); render(); }
+    if (e.key === 'gdo.obra.' + obra.id) { obra = G.getObra(obra.id) || obra; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

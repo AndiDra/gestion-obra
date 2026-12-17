@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compras y precios | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  #sel-obra { width: auto; min-width: 220px; border-color: var(--line); background: var(--surface); font-weight: 700; }
+  .barra .estado { flex-direction: column; align-items: flex-end; gap: 2px; }
+  .herr { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .herr .in { border-color: var(--line); background: var(--surface); width: auto; min-width: 170px; padding: 5px 8px; }
+  .herr label.chk { font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); background: var(--surface); }
+  .seg button { font: inherit; font-size: 14px; border: none; background: none; padding: 5px 12px; cursor: pointer; color: var(--muted); border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: none; }
+  .seg button.activo { background: var(--ink); color: var(--bg); }
+
+  .resumen { display: flex; flex-wrap: wrap; border: 2px solid var(--ink); background: var(--surface); margin-bottom: 14px; }
+  .resumen > div { padding: 8px 14px; border-right: 1px solid var(--line); }
+  .resumen > div:last-child { border-right: none; margin-left: auto; background: var(--mark-soft); }
+  .resumen small { display: block; color: var(--muted); font-size: 12px; }
+  .resumen b { font-size: 18px; }
+
+  table.lista td.c-mat { width: 22%; }
+  table.lista td.c-prov { width: 18%; }
+  table.lista td.c-n { width: 8%; }
+  table.lista td.c-rem { width: 9%; }
+  table.lista tr.est-recibido td { color: var(--muted); }
+  table.lista tr.est-recibido td .in { color: var(--muted); }
+  .sug { color: var(--muted); font-style: italic; }
+  .chip.ped { border-color: var(--accent); color: var(--accent); }
+
+  /* Comparativa */
+  table.comp td.cel { min-width: 110px; padding: 2px 4px; }
+  table.comp td.cel small { display: block; text-align: right; font-size: 11px; color: var(--muted); padding-right: 6px; line-height: 1.1; }
+  table.comp td.cel small.viejo { color: var(--danger); }
+  table.comp td.cel.min { background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  table.comp td.cel.min .in { font-weight: 700; }
+  table.comp th.prov { text-align: right; }
+  table.comp td.c-ins small { display: block; color: var(--muted); font-size: 12px; }
+
+  /* Pedidos */
+  .ped { background: var(--surface); border: 1px solid var(--line); margin-bottom: 16px; }
+  .ped-cab { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 10px 12px; border-bottom: 2px solid var(--ink); }
+  .ped-cab h2 { flex: 1; }
+  .ped-cuerpo { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); }
+  .ped-cuerpo > div + div { border-left: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .ped textarea { font: 13.5px/1.4 var(--font); border: 1px solid var(--line); background: var(--surface-2); padding: 8px; min-height: 160px; resize: vertical; width: 100%; color: var(--ink); }
+  .ped .acc { display: flex; gap: 6px; flex-wrap: wrap; }
+  @media (max-width: 900px) { .ped-cuerpo { grid-template-columns: 1fr; } .ped-cuerpo > div + div { border-left: none; border-top: 1px solid var(--line); } }
+
+  /* Cargar lista */
+  .pegar textarea { width: 100%; min-height: 180px; font: 13.5px/1.4 ui-monospace, Consolas, monospace; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 8px; }
+  table.pg td.c-txt { width: 40%; font-size: 13.5px; }
+  table.pg tr.ignorar td { opacity: .5; }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">Obra y proveedores</span>
+      <h1>Compras y precios</h1>
+      <p>Lista de compra por etapa a partir del presupuesto, pedidos a cada proveedor y listado de precios para comparar. Los materiales los paga el cliente: los importes son de referencia.</p>
+    </div>
+  </div>
+
+  <div class="barra">
+    <label class="muted" for="sel-obra" style="font-size:13px">Obra</label>
+    <select class="in" id="sel-obra"></select>
+    <span class="sep"></span>
+    <button class="btn" data-act="abrir">Abrir archivo…</button>
+    <button class="btn pri" data-act="guardar-obra">Guardar obra</button>
+    <button class="btn" data-act="guardar-cat">Guardar precios</button>
+    <span class="sep"></span>
+    <button class="btn" data-act="pdf">Exportar PDF</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <nav class="tabs" id="tabs"></nav>
+  <div id="herr"></div>
+  <div id="contenido"></div>
+</main>
+
+<dialog id="dlg-pdf" aria-labelledby="pdf-titulo" style="max-width:520px">
+  <div class="dlg-cab"><h3 id="pdf-titulo">Exportar lista de compra</h3><button class="ico" id="pdf-x" aria-label="Cerrar">×</button></div>
+  <div class="dlg-cuerpo">
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Lista para el cliente, agrupada por proveedor. Usa el filtro de etapa de la pestaña Lista de compra. Elegí <b>Guardar como PDF</b> en el diálogo de impresión.</p>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-prec" checked> Precios de referencia y total estimado</label>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="o-pend"> Solo lo que falta comprar</label>
+  </div>
+  <div class="dlg-pie"><button class="btn" id="pdf-cancelar">Cancelar</button><button class="btn pri" id="pdf-ok">Exportar</button></div>
+</dialog>
+
+<div id="print"></div>
+
+<script>
+(function () {
+  const G = GDO, esc = G.esc, N = G.parseNum, $ = s => document.querySelector(s);
+  let cat = G.getCatalogo();
+  let obra = null, C = null, VIG = {};
+  let tab = 'lista', sub = 'comparativa';
+  const f = { vista: 'etapa', etapa: '', estado: '', prov: '', txt: '', cat: '', conPrecio: false, pedEtapa: '', hist: '' };
+  let pegado = { prov: '', fecha: G.hoy(), texto: '', filas: null };
+  const KC = 'catalogo', ko = () => 'obra:' + obra.id;
+  const ESTADOS = { pendiente: 'Pendiente', pedido: 'Pedido', recibido: 'Recibido' };
+
+  G.nav('compras');
+  {
+    const id = G.getActual();
+    obra = id ? G.getObra(id) : null;
+    if (!obra) { const l = G.listObras(); if (l.length) obra = G.getObra(l[0].id); }
+    if (!obra) { obra = G.nuevaObra('Obra nueva'); G.setObra(obra); }
+    G.setActual(obra.id);
+  }
+
+  /* ---------- Ayudas ---------- */
+  const prov = id => cat.proveedores.find(p => p.id === id);
+  const insumo = id => cat.insumos.find(i => i.id === id);
+  const fechaCorta = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
+  const presCorta = p => (!p || p === 'Unidad') ? 'u' : p;
+  let PL = null;
+  function calcular() { C = G.calcularObra(obra, cat); VIG = G.preciosVigentes(cat); PL = G.calcularPlan(obra, cat, C); }
+  function avisoEncargos() {
+    const v = PL.encargos.filter(e => e.alerta === 'vencido'), s = PL.encargos.filter(e => e.alerta === 'semana');
+    if (!v.length && !s.length) return '';
+    const det = v.concat(s).map(e => `${esc(e.x.desc)} (antes del ${G.fechaAR(G.d2s(e.cuando))})`).join(' · ');
+    return `<div class="aviso${v.length ? ' error' : ''}"><b>${v.length ? v.length + ' encargo' + (v.length > 1 ? 's' : '') + ' vencido' + (v.length > 1 ? 's' : '') : ''}${v.length && s.length ? ' y ' : ''}${s.length ? s.length + ' para encargar esta semana' : ''}.</b> ${det}. <a href="plan.html#encargos">Ver encargos</a></div>`;
+  }
+  function guardarObra() { G.setObra(obra); G.setSucio(ko(), true); }
+  function guardarCat() { G.setCatalogo(cat); G.setSucio(KC, true); }
+  const precioProv = (insId, provId) => { const p = VIG[insId] && VIG[insId][provId]; return p ? N(p.precio) : null; };
+  const btnIco = (act, ico, label, cls = '') => `<button class="ico ${cls}" data-act="${act}" title="${label}" aria-label="${label}" tabindex="-1">${G.ICO[ico]}</button>`;
+
+  /* ---------- Ítems de compra (por etapa) ---------- */
+  function items() {
+    const ins = Object.fromEntries(cat.insumos.map(i => [i.id, i]));
+    const out = [];
+    obra.etapas.forEach((e, ei) => {
+      const ce = C.etapas[ei];
+      Object.keys(ce.mat).sort((a, b) => ((ins[a] && ins[a].nombre) || '').localeCompare((ins[b] && ins[b].nombre) || '', 'es')).forEach(id => {
+        const i = ins[id]; if (!i) return;
+        const key = e.id + '|' + id, t = obra.compra[key] || {};
+        const auto = Math.ceil(ce.mat[id] / (N(i.cont) || 1) - 1e-9);
+        out.push({ key, grupo: e.id, grupoNom: `Etapa ${ei + 1}. ${e.nombre}`, ins: i, nombre: i.nombre, unidad: i.unidad, pres: i.pres, nec: ce.mat[id], auto, t });
+      });
+    });
+    obra.extras.forEach(x => {
+      const key = 'x|' + x.id, t = obra.compra[key] || {}, auto = N(x.cant) || 0;
+      out.push({ key, grupo: 'extras', grupoNom: 'Materiales adicionales', ins: null, nombre: x.desc || 'Material sin descripción', unidad: x.unidad, pres: G.u(x.unidad), nec: auto, auto, t, precioExtra: N(x.precio) });
+    });
+    out.forEach(it => {
+      it.cant = it.t.cant != null ? it.t.cant : it.auto;
+      const mejor = it.ins ? G.masBarato(VIG, it.ins.id) : null;
+      it.mejor = mejor;
+      it.prov = it.t.prov || (mejor ? mejor.prov : null);
+      it.provSug = !it.t.prov && !!it.prov;
+      it.precio = it.ins ? ((it.prov ? precioProv(it.ins.id, it.prov) : null) ?? N(it.ins.precio)) : it.precioExtra;
+      it.subtotal = (it.precio || 0) * it.cant;
+      it.est = it.t.estado || 'pendiente';
+      it.rec = N(it.t.rec) || 0;
+      it.real = it.est === 'recibido' ? 'recibido' : (it.rec > 0 && it.rec < it.cant ? 'parcial' : it.est);
+    });
+    return out;
+  }
+
+  /* ---------- Render ---------- */
+  function render() { calcular(); renderBarra(); renderTabs(); renderHerr(); renderTab(); }
+  function renderBarra() {
+    $('#sel-obra').innerHTML = G.listObras().map(o => `<option value="${o.id}"${o.id === obra.id ? ' selected' : ''}>${esc(o.nombre)}</option>`).join('');
+    const linea = (nom, k) => { const a = G.getArchivo(k), s = G.esSucio(k); return `<span><span class="punto${s ? ' sucio' : ''}"></span> ${nom}: ${s ? 'sin guardar' : 'guardado'}${a ? ' · ' + esc(a) : ''}</span>`; };
+    $('#estado').innerHTML = linea('Obra', ko()) + linea('Precios', KC);
+  }
+  function renderTabs() {
+    const t = [['lista', 'Lista de compra'], ['pedidos', 'Pedidos'], ['precios', 'Precios y proveedores']];
+    $('#tabs').innerHTML = t.map(([id, n]) => `<button data-act="tab:${id}" class="${tab === id ? 'activo' : ''}">${n}</button>`).join('');
+  }
+  let herrClave = null;
+  function renderHerr(forzar) {
+    const clave = tab + '|' + sub + '|' + obra.id + '|' + obra.etapas.length + '|' + cat.proveedores.length;
+    if (!forzar && herrClave === clave) return; herrClave = clave;
+    const optEtapas = (sel, todas) => `<option value="">${todas}</option>` + obra.etapas.map((e, i) => `<option value="${e.id}"${sel === e.id ? ' selected' : ''}>Etapa ${i + 1}. ${esc(e.nombre)}</option>`).join('')
+      + (obra.extras.length ? `<option value="extras"${sel === 'extras' ? ' selected' : ''}>Materiales adicionales</option>` : '');
+    let h = '';
+    if (tab === 'lista') {
+      h = `<div class="herr">
+        <span class="seg"><button data-act="vista:etapa" class="${f.vista === 'etapa' ? 'activo' : ''}">Por etapa</button><button data-act="vista:material" class="${f.vista === 'material' ? 'activo' : ''}">Resumen por material</button></span>
+        <select class="in" id="f-etapa" aria-label="Etapa">${optEtapas(f.etapa, 'Todas las etapas')}</select>
+        <select class="in" id="f-estado" aria-label="Estado"><option value="">Todos los estados</option>
+          ${['pendiente', 'pedido', 'parcial', 'recibido'].map(x => `<option value="${x}"${f.estado === x ? ' selected' : ''}>${x === 'parcial' ? 'Recibido parcial' : ESTADOS[x]}</option>`).join('')}</select>
+        <select class="in" id="f-prov" aria-label="Proveedor"><option value="">Todos los proveedores</option>
+          ${cat.proveedores.map(p => `<option value="${p.id}"${f.prov === p.id ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}
+          <option value="__"${f.prov === '__' ? ' selected' : ''}>Sin proveedor</option></select>
+      </div>`;
+    } else if (tab === 'pedidos') {
+      h = `<div class="herr"><select class="in" id="f-pedetapa" aria-label="Etapa">${optEtapas(f.pedEtapa, 'Todas las etapas')}</select>
+        <span class="muted" style="font-size:13px">Agrupa lo pendiente por proveedor. Al marcarlo como pedido pasa a la lista con fecha.</span></div>`;
+    } else {
+      h = `<div class="herr"><span class="seg">
+          ${[['comparativa', 'Comparativa'], ['proveedores', 'Proveedores'], ['pegar', 'Cargar lista de un proveedor'], ['historial', 'Historial']].map(([id, n]) => `<button data-act="sub:${id}" class="${sub === id ? 'activo' : ''}">${n}</button>`).join('')}
+        </span>
+        ${sub === 'comparativa' ? `<input class="in" type="search" id="f-txt" placeholder="Buscar insumo…" value="${esc(f.txt)}" aria-label="Buscar insumo">
+          <select class="in" id="f-cat" aria-label="Categoría"><option value="">Todas las categorías</option>${[...new Set(cat.insumos.map(i => i.cat || 'Sin categoría'))].sort().map(c => `<option${f.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <label class="chk"><input type="checkbox" id="f-conp"${f.conPrecio ? ' checked' : ''}> Solo con precios</label>` : ''}
+      </div>`;
+    }
+    $('#herr').innerHTML = h;
+  }
+  function renderTab() {
+    $('#contenido').innerHTML = tab === 'lista' ? (f.vista === 'etapa' ? vistaLista() : vistaResumen())
+      : tab === 'pedidos' ? vistaPedidos()
+      : sub === 'comparativa' ? vistaComparativa() : sub === 'proveedores' ? vistaProveedores() : sub === 'pegar' ? vistaPegar() : vistaHistorial();
+  }
+
+  /* ---------- Lista de compra ---------- */
+  function filtrados(its) {
+    return its.filter(it => (!f.etapa || it.grupo === f.etapa) && (!f.estado || it.real === f.estado)
+      && (!f.prov || (f.prov === '__' ? !it.prov : it.prov === f.prov)));
+  }
+  function franja(its) {
+    const n = k => its.filter(i => i.real === k).length;
+    const est = its.reduce((s, i) => s + i.subtotal, 0), sinP = its.filter(i => i.precio == null).length;
+    return `<div class="resumen">
+      <div><small>Ítems</small><b>${its.length}</b></div><div><small>Pendientes</small><b>${n('pendiente')}</b></div>
+      <div><small>Pedidos</small><b>${n('pedido')}</b></div><div><small>Recibido parcial</small><b>${n('parcial')}</b></div>
+      <div><small>Recibidos</small><b>${n('recibido')}</b></div>
+      <div><small>Estimado de referencia${sinP ? ` (${sinP} sin precio)` : ''}</small><b>${G.money(est)}</b></div></div>`;
+  }
+  function chipEstado(r) {
+    return r === 'recibido' ? '<span class="chip ok">Recibido</span>' : r === 'parcial' ? '<span class="chip marca">Parcial</span>'
+      : r === 'pedido' ? '<span class="chip ped">Pedido</span>' : '<span class="chip">Pendiente</span>';
+  }
+  function opcionesProv(it) {
+    let h = `<option value="">${it.mejor ? 'Más barato: ' + esc((prov(it.mejor.prov) || {}).nombre || '') : 'Sin proveedor'}</option>`;
+    h += cat.proveedores.map(p => {
+      const pr = it.ins ? precioProv(it.ins.id, p.id) : null;
+      return `<option value="${p.id}"${it.t.prov === p.id ? ' selected' : ''}>${esc(p.nombre)}${pr != null ? ' · ' + G.money(pr) : ''}</option>`;
+    }).join('');
+    return h;
+  }
+  function vistaLista() {
+    const todos = items();
+    if (!todos.length) return '<div class="vacio bloque">No hay materiales: asigná ítems del catálogo a las tareas del presupuesto o cargá materiales adicionales.</div>';
+    const its = filtrados(todos);
+    let h = avisoEncargos() + franja(its);
+    if (!its.length) return h + '<div class="vacio">Nada coincide con los filtros.</div>';
+    h += `<div class="tabla-wrap"><table class="grid lista"><thead><tr>
+      <th>Material</th><th class="num">Necesario</th><th>Presentación</th><th class="num">A pedir</th><th>Proveedor</th><th class="num">Precio ref.</th>
+      <th>Estado</th><th class="num">Recibido</th><th>Remito</th><th></th></tr></thead><tbody>`;
+    let g = null;
+    its.forEach(it => {
+      if (it.grupo !== g) { g = it.grupo; h += `<tr class="grupo"><td colspan="10">${esc(it.grupoNom)}</td></tr>`; }
+      const b = 'c:' + it.key;
+      h += `<tr class="est-${it.real}">
+        <td class="c-mat fijo">${esc(it.nombre)}</td>
+        <td class="num fijo">${G.fmtQ(it.nec, 2)} ${esc(G.u(it.unidad))}</td>
+        <td class="fijo">${esc(it.pres)}</td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${b}:cant" value="${it.t.cant != null ? G.inNum(it.t.cant) : ''}" placeholder="${G.inNum(it.auto)}" aria-label="Cantidad a pedir"></td>
+        <td class="c-prov"><select class="in${it.provSug ? ' sug' : ''}" data-k="${b}:prov" aria-label="Proveedor">${opcionesProv(it)}</select></td>
+        <td class="num fijo">${it.precio == null ? '<span class="chip marca">sin precio</span>' : G.money(it.precio)}</td>
+        <td><select class="in" data-k="${b}:estado" aria-label="Estado">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}"${it.est === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td class="c-n"><input class="in num" inputmode="decimal" data-k="${b}:rec" value="${it.t.rec != null ? G.inNum(it.t.rec) : ''}" placeholder="0" aria-label="Cantidad recibida"></td>
+        <td class="c-rem"><input class="in" data-k="${b}:remito" value="${esc(it.t.remito || '')}" placeholder="Nº" aria-label="Remito"></td>
+        <td class="fijo" style="white-space:nowrap">${chipEstado(it.real)}${it.t.fPed ? `<span class="muted" style="font-size:11px;display:block">ped. ${fechaCorta(it.t.fPed)}</span>` : ''}</td>
+      </tr>`;
+    });
+    return h + '</tbody></table></div><p class="muted" style="font-size:13px">"A pedir" vacío usa lo calculado por etapa, redondeado a la presentación. Proveedor vacío usa el más barato del listado de precios.</p>';
+  }
+  function vistaResumen() {
+    const its = filtrados(items());
+    const m = {};
+    its.forEach(it => {
+      const k = it.ins ? it.ins.id : it.key;
+      const r = m[k] || (m[k] = { nombre: it.nombre, pres: it.pres, cat: it.ins ? it.ins.cat : 'Materiales adicionales', cant: 0, ped: 0, rec: 0 });
+      r.cant += it.cant; if (it.est !== 'pendiente') r.ped += it.cant; r.rec += Math.min(it.est === 'recibido' ? Math.max(it.rec, it.cant) : it.rec, it.cant);
+    });
+    const filas = Object.values(m).sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+    if (!filas.length) return '<div class="vacio bloque">Nada coincide con los filtros.</div>';
+    let h = franja(its) + `<div class="tabla-wrap"><table class="grid"><thead><tr><th>Material</th><th>Presentación</th><th class="num">Total a pedir</th><th class="num">Pedido</th><th class="num">Recibido</th><th class="num">Falta recibir</th></tr></thead><tbody>`;
+    let c = null;
+    filas.forEach(r => {
+      if (r.cat !== c) { c = r.cat; h += `<tr class="grupo"><td colspan="6">${esc(c || 'Sin categoría')}</td></tr>`; }
+      const falta = r.cant - r.rec;
+      h += `<tr><td class="fijo">${esc(r.nombre)}</td><td class="fijo">${esc(r.pres)}</td><td class="num fijo">${G.fmtQ(r.cant, 2)}</td><td class="num fijo">${G.fmtQ(r.ped, 2)}</td><td class="num fijo">${G.fmtQ(r.rec, 2)}</td>
+        <td class="num fijo">${falta > 0 ? `<b>${G.fmtQ(falta, 2)}</b>` : '<span class="chip ok">Completo</span>'}</td></tr>`;
+    });
+    return h + '</tbody></table></div><p class="muted" style="font-size:13px">Suma lo de todas las etapas. Como cada etapa redondea a la presentación por separado, el total puede ser algo mayor que el de la pestaña Materiales del presupuesto.</p>';
+  }
+
+  /* ---------- Pedidos ---------- */
+  function mensaje(p, its) {
+    const saludo = p.contacto ? p.contacto.split(/\s+/)[0] : p.nombre;
+    const suma = {};   // el mismo material de varias etapas va en una sola línea
+    its.forEach(it => { const k = it.nombre + '|' + it.pres; (suma[k] = suma[k] || { it, cant: 0 }).cant += it.cant; });
+    const lineas = Object.values(suma).map(({ it, cant }) => `• ${it.nombre}: ${G.fmtQ(cant, 2)} ${presCorta(it.pres)}`).join('\n');
+    return `Hola ${saludo}, ¿cómo estás? Te paso un pedido para la obra ${obra.nombre}${obra.ubicacion ? ' (' + obra.ubicacion + ')' : ''}:\n\n${lineas}\n\n¿Me confirmás precio, disponibilidad y fecha de entrega? Gracias.`;
+  }
+  function vistaPedidos() {
+    const its = items().filter(it => it.est === 'pendiente' && it.cant > 0 && (!f.pedEtapa || it.grupo === f.pedEtapa));
+    const aviso = avisoEncargos();
+    if (!its.length) return aviso + '<div class="vacio bloque">No hay nada pendiente de pedir en esta selección.</div>';
+    const grupos = {};
+    its.forEach(it => (grupos[it.prov || '__'] = grupos[it.prov || '__'] || []).push(it));
+    const orden = Object.keys(grupos).sort((a, b) => a === '__' ? 1 : b === '__' ? -1 : ((prov(a) || {}).nombre || '').localeCompare((prov(b) || {}).nombre || '', 'es'));
+    return aviso + orden.map(pid => {
+      const g = grupos[pid], p = prov(pid), est = g.reduce((s, i) => s + i.subtotal, 0);
+      const tabla = `<div class="tabla-wrap" style="border:none"><table class="grid"><thead><tr><th>Material</th><th class="num">Cantidad</th><th>Presentación</th><th>Etapa</th><th class="num">Precio ref.</th><th class="num">Subtotal</th></tr></thead><tbody>
+        ${g.map(it => `<tr><td class="fijo">${esc(it.nombre)}</td><td class="num fijo">${G.fmtQ(it.cant, 2)}</td><td class="fijo">${esc(it.pres)}</td><td class="fijo muted" style="font-size:13px">${esc(it.grupoNom)}</td>
+          <td class="num fijo">${it.precio == null ? '—' : G.money(it.precio)}</td><td class="num fijo">${it.precio == null ? '—' : G.money(it.subtotal)}</td></tr>`).join('')}
+        </tbody></table></div>`;
+      if (!p) return `<section class="ped"><div class="ped-cab"><h2>Sin proveedor asignado</h2><span class="muted">${g.length} ítems</span></div>
+        <div style="padding:0">${tabla}</div><div class="aviso" style="margin:10px 12px">Asigná un proveedor en la Lista de compra o cargá precios en el listado para que se elija el más barato.</div></section>`;
+      const tel = (p.tel || '').replace(/\D/g, '');
+      return `<section class="ped">
+        <div class="ped-cab"><h2>${esc(p.nombre)}</h2><span class="muted">${esc([p.rubro, p.contacto, p.tel].filter(Boolean).join(' · '))}</span><b>Estimado ${G.money(est)}</b></div>
+        <div class="ped-cuerpo"><div>${tabla}</div><div>
+          <textarea class="msg" id="msg-${pid}" aria-label="Mensaje para ${esc(p.nombre)}">${esc(mensaje(p, g))}</textarea>
+          <div class="acc">
+            <button class="btn" data-act="copiar:${pid}">Copiar mensaje</button>
+            ${tel ? `<button class="btn" data-act="wa:${pid}">Enviar por WhatsApp</button>` : '<span class="muted" style="font-size:12px;align-self:center">Cargá el teléfono del proveedor para enviarlo por WhatsApp.</span>'}
+            <button class="btn pri" data-act="pedido:${pid}">Marcar como pedido</button>
+          </div></div></div>
+      </section>`;
+    }).join('');
+  }
+
+  /* ---------- Precios: comparativa ---------- */
+  function vistaComparativa() {
+    if (!cat.proveedores.length) return `<div class="vacio bloque">Primero cargá tus proveedores.<br><br><button class="btn pri" data-act="sub:proveedores">Agregar proveedores</button></div>`;
+    const txt = f.txt.trim().toLowerCase();
+    const lista = cat.insumos.filter(i => (!txt || i.nombre.toLowerCase().includes(txt)) && (!f.cat || (i.cat || 'Sin categoría') === f.cat) && (!f.conPrecio || VIG[i.id]))
+      .sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+    const conMejor = cat.insumos.filter(i => G.masBarato(VIG, i.id)).length;
+    let h = `<div class="herr"><button class="btn" data-act="usar-todos"${conMejor ? '' : ' disabled'}>Pasar los precios más baratos al catálogo (${conMejor})</button>
+      <span class="muted" style="font-size:13px">Escribí un precio en la celda para registrarlo con la fecha de hoy. En rojo, precios de más de ${G.DIAS_VIEJO} días. Los precios son por presentación.</span></div>`;
+    h += `<div class="tabla-wrap"><table class="grid comp"><thead><tr><th>Insumo</th>${cat.proveedores.map(p => `<th class="prov">${esc(p.nombre)}</th>`).join('')}<th class="num">Catálogo</th><th></th></tr></thead><tbody>`;
+    let c = null;
+    lista.forEach(i => {
+      if ((i.cat || 'Sin categoría') !== c) { c = i.cat || 'Sin categoría'; h += `<tr class="grupo"><td colspan="${cat.proveedores.length + 3}">${esc(c)}</td></tr>`; }
+      const mejor = G.masBarato(VIG, i.id), min = mejor ? N(mejor.precio) : null;
+      h += `<tr><td class="c-ins fijo">${esc(i.nombre)}<small>${esc(i.pres)}</small></td>`;
+      cat.proveedores.forEach(p => {
+        const pr = VIG[i.id] && VIG[i.id][p.id], n = pr ? N(pr.precio) : null, d = pr ? G.diasDesde(pr.fecha) : null;
+        h += `<td class="cel${n != null && n === min && Object.keys(VIG[i.id]).length > 1 ? ' min' : ''}"><input class="in num" inputmode="decimal" data-k="pr:${i.id}:${p.id}" value="${G.inNum(n)}" placeholder="—" aria-label="Precio de ${esc(p.nombre)}">
+          ${pr ? `<small class="${d > G.DIAS_VIEJO ? 'viejo' : ''}">${fechaCorta(pr.fecha)}</small>` : ''}</td>`;
+      });
+      const pc = N(i.precio), igual = mejor && pc === N(mejor.precio);
+      h += `<td class="num fijo">${pc == null ? '<span class="chip marca">sin precio</span>' : G.money(pc)}${i.prov && prov(i.prov) ? `<span class="muted" style="display:block;font-size:11px">${esc(prov(i.prov).nombre)}</span>` : ''}</td>
+        <td class="acciones">${mejor && !igual ? `<button class="btn chico" data-act="usar:${i.id}" title="Usar el más barato en el catálogo">Usar ${G.money(min)}</button>` : ''}</td></tr>`;
+    });
+    if (!lista.length) h += `<tr><td colspan="${cat.proveedores.length + 3}" class="vacio">Ningún insumo coincide.</td></tr>`;
+    return h + '</tbody></table></div>';
+  }
+
+  /* ---------- Precios: proveedores ---------- */
+  function vistaProveedores() {
+    return `<div class="tabla-wrap"><table class="grid"><thead><tr><th>Proveedor</th><th>Rubro</th><th>Contacto</th><th>Teléfono / WhatsApp</th><th>Notas</th><th class="num">Precios</th><th></th></tr></thead><tbody>
+      ${cat.proveedores.map(p => {
+        const b = 'pv:' + p.id, n = cat.precios.filter(x => x.prov === p.id).length;
+        return `<tr><td><input class="in" data-k="${b}:nombre" value="${esc(p.nombre)}" placeholder="Ej. Corralón San Martín" aria-label="Proveedor"></td>
+          <td><input class="in" data-k="${b}:rubro" value="${esc(p.rubro)}" placeholder="Corralón, sanitarios…" aria-label="Rubro"></td>
+          <td><input class="in" data-k="${b}:contacto" value="${esc(p.contacto)}" aria-label="Contacto"></td>
+          <td><input class="in" inputmode="tel" data-k="${b}:tel" value="${esc(p.tel)}" placeholder="549221…" aria-label="Teléfono"></td>
+          <td><input class="in" data-k="${b}:notas" value="${esc(p.notas)}" aria-label="Notas"></td>
+          <td class="num fijo">${n}</td>
+          <td class="acciones">${btnIco('del-pv:' + p.id, 'borrar', 'Eliminar proveedor', 'peligro')}</td></tr>`;
+      }).join('') || '<tr><td colspan="7" class="vacio">Sin proveedores.</td></tr>'}
+      </tbody><tfoot><tr><td colspan="7"><button class="btn chico" data-act="add-pv">Agregar proveedor</button></td></tr></tfoot></table></div>
+      <p class="muted" style="font-size:13px">Para WhatsApp, el teléfono va con código de país y sin el 15: por ejemplo 5492215551234.</p>`;
+  }
+
+  /* ---------- Precios: cargar lista pegada ---------- */
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function sugerir(txt, provId) {
+    const k = provId + '|' + norm(txt);
+    if (cat.alias[k] && insumo(cat.alias[k])) return cat.alias[k];
+    const t = new Set(norm(txt).split(' ').filter(x => x.length > 1));
+    let mejor = null, score = 0;
+    cat.insumos.forEach(i => {
+      const w = norm(i.nombre).split(' ').filter(x => x.length > 1); if (!w.length) return;
+      const s = w.filter(x => t.has(x)).length / w.length;
+      if (s > score) { score = s; mejor = i.id; }
+    });
+    return score >= 0.5 ? mejor : '';
+  }
+  function leerLista() {
+    const filas = [];
+    pegado.texto.split(/\r?\n/).forEach(l => {
+      const linea = l.trim(); if (!linea) return;
+      let celdas = linea.split(/\t|;|\|/).map(x => x.trim()).filter(Boolean);
+      if (celdas.length < 2) celdas = linea.split(/\s{2,}/).map(x => x.trim()).filter(Boolean);
+      let precio = null, idx = -1;
+      for (let j = celdas.length - 1; j >= 0; j--) { const n = N(celdas[j]); if (n != null && /\d/.test(celdas[j])) { precio = n; idx = j; break; } }
+      let txt;
+      if (idx >= 0) txt = celdas.filter((_, j) => j !== idx).join(' ');
+      else { const m = linea.match(/^(.*?)[\s$]+([\d.,]+)\s*$/); if (m) { txt = m[1]; precio = N(m[2]); } else txt = linea; }
+      if (!txt) return;
+      filas.push({ txt, precio, ins: precio != null ? sugerir(txt, pegado.prov) : '' });
+    });
+    pegado.filas = filas;
+  }
+  function vistaPegar() {
+    if (!cat.proveedores.length) return `<div class="vacio bloque">Primero cargá tus proveedores.<br><br><button class="btn pri" data-act="sub:proveedores">Agregar proveedores</button></div>`;
+    let h = `<div class="bloque pegar" style="background:var(--surface);border:1px solid var(--line);padding:14px">
+      <div class="form" style="margin-bottom:10px">
+        <label class="campo"><span>Proveedor</span><select class="in" id="pg-prov"><option value="">Elegí un proveedor…</option>${cat.proveedores.map(p => `<option value="${p.id}"${pegado.prov === p.id ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
+        <label class="campo"><span>Fecha de la lista</span><input class="in" type="date" id="pg-fecha" value="${esc(pegado.fecha)}"></label>
+      </div>
+      <label class="campo"><span>Pegá la lista: una línea por producto, con el precio al final (copiado de Excel, PDF o WhatsApp)</span>
+        <textarea id="pg-texto" placeholder="Cemento Loma Negra x 50 kg	13.500&#10;Cal hidráulica x 30 kg	6.200&#10;Ladrillo hueco 12x18x33	850">${esc(pegado.texto)}</textarea></label>
+      <div style="margin-top:10px;display:flex;gap:8px"><button class="btn pri" data-act="leer">Leer lista</button>${pegado.filas ? '<button class="btn" data-act="limpiar">Limpiar</button>' : ''}</div></div>`;
+    if (pegado.filas) {
+      const ok = pegado.filas.filter(x => x.ins && x.precio != null).length;
+      h += `<div class="tabla-wrap" style="margin-top:14px"><table class="grid pg"><thead><tr><th>Texto del proveedor</th><th class="num">Precio</th><th>Insumo del catálogo</th><th>Presentación del catálogo</th></tr></thead><tbody>
+        ${pegado.filas.map((r, j) => {
+          const i = insumo(r.ins);
+          return `<tr class="${r.ins ? '' : 'ignorar'}"><td class="c-txt fijo">${esc(r.txt)}</td>
+            <td><input class="in num" inputmode="decimal" data-k="pg:${j}:precio" value="${G.inNum(r.precio)}" aria-label="Precio"></td>
+            <td><select class="in" data-k="pg:${j}:ins" aria-label="Insumo"><option value="">No cargar</option>${cat.insumos.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(x => `<option value="${x.id}"${x.id === r.ins ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></td>
+            <td class="fijo muted" style="font-size:13px">${i ? esc(i.pres) : ''}</td></tr>`;
+        }).join('')}</tbody>
+        <tfoot><tr><td colspan="4"><button class="btn pri" data-act="guardar-lista"${ok && pegado.prov ? '' : ' disabled'}>Guardar ${ok} precio${ok === 1 ? '' : 's'}</button>
+          <span class="muted" style="font-size:13px;margin-left:8px">Revisá que el precio corresponda a la presentación del catálogo. Las asociaciones se recuerdan para la próxima lista de este proveedor.</span></td></tr></tfoot></table></div>`;
+    }
+    return h;
+  }
+
+  /* ---------- Precios: historial ---------- */
+  function vistaHistorial() {
+    const conPrecios = [...new Set(cat.precios.map(p => p.ins))].map(insumo).filter(Boolean).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    if (!conPrecios.length) return '<div class="vacio bloque">Todavía no hay precios cargados por proveedor.</div>';
+    if (!f.hist || !insumo(f.hist)) f.hist = conPrecios[0].id;
+    const i = insumo(f.hist);
+    const regs = cat.precios.filter(p => p.ins === f.hist).slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || 0);
+    const anterior = (r) => { const m = regs.filter(x => x.prov === r.prov && (x.fecha || '') < (r.fecha || '')); return m.length ? N(m[0].precio) : null; };
+    let h = `<div class="herr"><select class="in" id="f-hist" aria-label="Insumo">${conPrecios.map(x => `<option value="${x.id}"${x.id === f.hist ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
+      <span class="muted" style="font-size:13px">${esc(i.pres)}</span></div>
+      <div class="tabla-wrap"><table class="grid"><thead><tr><th>Fecha</th><th>Proveedor</th><th class="num">Precio</th><th class="num">Variación</th><th></th></tr></thead><tbody>`;
+    regs.forEach(r => {
+      const a = anterior(r), n = N(r.precio), v = a ? (n - a) / a * 100 : null;
+      h += `<tr><td class="fijo">${fechaCorta(r.fecha)}</td><td class="fijo">${esc((prov(r.prov) || { nombre: '(eliminado)' }).nombre)}</td><td class="num fijo">${G.money(n)}</td>
+        <td class="num fijo">${v == null ? '—' : `<span style="color:${v > 0 ? 'var(--danger)' : 'var(--ok)'}">${v > 0 ? '+' : ''}${G.fmt(v, 1)}%</span>`}</td>
+        <td class="acciones">${btnIco('del-pr:' + r.id, 'borrar', 'Eliminar registro', 'peligro')}</td></tr>`;
+    });
+    return h + '</tbody></table></div>';
+  }
+
+  /* ---------- Edición ---------- */
+  let pendiente = false;
+  function programar() {
+    if (pendiente) return; pendiente = true;
+    setTimeout(() => {
+      pendiente = false;
+      const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null;
+      calcular(); renderBarra(); renderTab();
+      if (k) { const n = document.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); }
+    }, 0);
+  }
+  function aplicar(k, v) {
+    const p = k.split(':');
+    if (p[0] === 'c') {
+      const key = p[1], fl = p[2], t = obra.compra[key] || (obra.compra[key] = {});
+      const it = items().find(x => x.key === key);
+      if (fl === 'cant') t.cant = N(v);
+      else if (fl === 'prov') t.prov = v || null;
+      else if (fl === 'remito') t.remito = v;
+      else if (fl === 'estado') {
+        t.estado = v;
+        if (v === 'pedido' && !t.fPed) t.fPed = G.hoy();
+        if (v === 'recibido') { if (N(t.rec) == null && it) t.rec = it.cant; t.fRec = G.hoy(); }
+      } else if (fl === 'rec') {
+        t.rec = N(v);
+        if (it && t.rec != null) {
+          if (t.rec >= it.cant) { t.estado = 'recibido'; t.fRec = G.hoy(); }
+          else if (t.rec > 0 && (t.estado || 'pendiente') !== 'pedido') { t.estado = 'pedido'; t.fPed = t.fPed || G.hoy(); }
+        }
+      }
+      guardarObra();
+    } else if (p[0] === 'pr') {
+      const n = N(v); if (n == null) return programar();
+      const act = VIG[p[1]] && VIG[p[1]][p[2]];
+      if (act && N(act.precio) === n) return;
+      cat.precios.push({ id: G.uid('p'), ins: p[1], prov: p[2], precio: n, fecha: G.hoy() });
+      guardarCat();
+    } else if (p[0] === 'pv') {
+      const pv = prov(p[1]); if (!pv) return; pv[p[2]] = v; guardarCat(); herrClave = null; renderHerr();
+    } else if (p[0] === 'pg') {
+      const r = pegado.filas[+p[1]]; if (!r) return;
+      if (p[2] === 'precio') r.precio = N(v); else r.ins = v;
+    }
+    programar();
+  }
+  function usarEnCatalogo(insId) {
+    const m = G.masBarato(VIG, insId), i = insumo(insId); if (!m || !i) return false;
+    i.precio = N(m.precio); i.fecha = m.fecha; i.prov = m.prov; return true;
+  }
+
+  async function accion(a) {
+    const p = a.split(':'), act = p[0];
+    switch (act) {
+      case 'tab': tab = p[1]; break;
+      case 'sub': tab = 'precios'; sub = p[1]; break;
+      case 'vista': f.vista = p[1]; herrClave = null; break;
+      case 'copiar': {
+        const t = $('#msg-' + p[1]).value;
+        try { await navigator.clipboard.writeText(t); G.toast('Mensaje copiado.'); }
+        catch (e) { const el = $('#msg-' + p[1]); el.select(); document.execCommand('copy'); G.toast('Mensaje copiado.'); }
+        return;
+      }
+      case 'wa': {
+        const pv = prov(p[1]), tel = (pv.tel || '').replace(/\D/g, '');
+        window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent($('#msg-' + p[1]).value), '_blank');
+        return;
+      }
+      case 'pedido': {
+        const its = items().filter(it => it.est === 'pendiente' && it.cant > 0 && it.prov === p[1] && (!f.pedEtapa || it.grupo === f.pedEtapa));
+        its.forEach(it => { const t = obra.compra[it.key] || (obra.compra[it.key] = {}); t.estado = 'pedido'; t.fPed = G.hoy(); t.prov = p[1]; });
+        guardarObra(); G.toast(`${its.length} ítems marcados como pedidos a ${prov(p[1]).nombre}.`); break;
+      }
+      case 'usar': if (usarEnCatalogo(p[1])) guardarCat(); break;
+      case 'usar-todos': {
+        if (!confirm('Se va a usar el precio más barato vigente de cada insumo como precio del catálogo. ¿Continuar?')) return;
+        let n = 0; cat.insumos.forEach(i => { if (usarEnCatalogo(i.id)) n++; });
+        guardarCat(); G.toast(`${n} precios actualizados en el catálogo.`); break;
+      }
+      case 'add-pv': {
+        const pv = { id: G.uid('pv'), nombre: '', rubro: '', contacto: '', tel: '', notas: '' };
+        cat.proveedores.push(pv); guardarCat(); herrClave = null; render();
+        setTimeout(() => { const n = document.querySelector(`[data-k="pv:${pv.id}:nombre"]`); if (n) n.focus(); }, 0); return;
+      }
+      case 'del-pv': {
+        const pv = prov(p[1]), n = cat.precios.filter(x => x.prov === pv.id).length;
+        if (!confirm(`¿Eliminar "${pv.nombre || 'el proveedor'}"${n ? ` y sus ${n} precios registrados` : ''}?`)) return;
+        cat.proveedores = cat.proveedores.filter(x => x !== pv); cat.precios = cat.precios.filter(x => x.prov !== pv.id);
+        guardarCat(); herrClave = null; break;
+      }
+      case 'del-pr': cat.precios = cat.precios.filter(x => x.id !== p[1]); guardarCat(); break;
+      case 'leer': {
+        pegado.texto = $('#pg-texto').value; pegado.prov = $('#pg-prov').value; pegado.fecha = $('#pg-fecha').value || G.hoy();
+        if (!pegado.prov) { G.toast('Elegí el proveedor de la lista.', 'error'); return; }
+        leerLista(); if (!pegado.filas.length) G.toast('No se encontraron líneas con texto.', 'error'); break;
+      }
+      case 'limpiar': pegado = { prov: pegado.prov, fecha: G.hoy(), texto: '', filas: null }; break;
+      case 'guardar-lista': {
+        let n = 0;
+        pegado.filas.forEach(r => {
+          if (!r.ins || r.precio == null) return;
+          cat.precios.push({ id: G.uid('p'), ins: r.ins, prov: pegado.prov, precio: r.precio, fecha: pegado.fecha });
+          cat.alias[pegado.prov + '|' + norm(r.txt)] = r.ins; n++;
+        });
+        guardarCat(); pegado = { prov: pegado.prov, fecha: G.hoy(), texto: '', filas: null };
+        sub = 'comparativa'; herrClave = null; G.toast(`${n} precios guardados.`); break;
+      }
+      case 'abrir': {
+        try {
+          const r = await G.abrirArchivo(); if (!r) return;
+          if (r.data.tipo === 'catalogo') {
+            if (G.esSucio(KC) && !confirm('Hay cambios de precios sin guardar. ¿Reemplazar el catálogo igual?')) return;
+            cat = G.normalizarCatalogo(r.data); G.setCatalogo(cat); await G.recordarArchivo(KC, r.handle, r.nombre); G.toast('Catálogo abierto: ' + r.nombre);
+          } else if (r.data.tipo === 'obra') {
+            const o = G.normalizarObra(r.data); if (!o.id) o.id = G.uid('obra');
+            if (G.getObra(o.id) && G.esSucio('obra:' + o.id) && !confirm(`"${o.nombre}" tiene cambios sin guardar. ¿Reemplazarla por la del archivo?`)) return;
+            G.setObra(o); await G.recordarArchivo('obra:' + o.id, r.handle, r.nombre); obra = o; G.setActual(o.id); G.toast('Obra abierta: ' + r.nombre);
+          } else { G.toast('Ese archivo no es de Gestión de obra.', 'error'); return; }
+          herrClave = null; break;
+        } catch (e) { G.toast(e.message || 'No se pudo abrir el archivo.', 'error'); return; }
+      }
+      case 'guardar-obra': {
+        try { G.setObra(obra); const n = await G.guardarArchivo(ko(), obra, G.slug(obra.nombre) + '.json'); if (n) { renderBarra(); G.toast('Obra guardada en ' + n); } }
+        catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        return;
+      }
+      case 'guardar-cat': {
+        try { G.setCatalogo(cat); const n = await G.guardarArchivo(KC, cat, 'catalogo.json'); if (n) { renderBarra(); G.toast('Precios guardados en ' + n); } }
+        catch (e) { G.toast('No se pudo guardar: ' + (e.message || e), 'error'); }
+        return;
+      }
+      case 'pdf': $('#dlg-pdf').showModal(); return;
+      default: return;
+    }
+    render();
+  }
+
+  /* ---------- PDF: lista de compra para el cliente ---------- */
+  function construirPDF(op) {
+    calcular();
+    let its = items().filter(it => it.cant > 0 && (!f.etapa || it.grupo === f.etapa));
+    if (op.pend) its = its.filter(it => it.real !== 'recibido');
+    const etapaNom = f.etapa ? (f.etapa === 'extras' ? 'Materiales adicionales' : (() => { const i = obra.etapas.findIndex(e => e.id === f.etapa); return `Etapa ${i + 1}. ${obra.etapas[i].nombre}`; })()) : 'Toda la obra';
+    const grupos = {};
+    its.forEach(it => (grupos[it.prov || '__'] = grupos[it.prov || '__'] || []).push(it));
+    const M = G.money; let total = 0;
+    let h = `<div class="pdf"><p class="p-marca"><b>KRAST</b> Studio · Arquitectura invisible</p><table class="p-rot">
+      <tr><td class="p-tit" rowspan="2"><small>Lista de compra de materiales</small><b>${esc(obra.nombre)}</b>${esc(etapaNom)}</td>
+        <td><small>Cliente</small>${esc(obra.cliente || '—')}</td><td><small>Fecha</small>${new Date().toLocaleDateString('es-AR')}</td></tr>
+      <tr><td colspan="2"><small>Entrega en</small>${esc(obra.ubicacion || '—')}</td></tr></table>`;
+    Object.keys(grupos).sort((a, b) => a === '__' ? 1 : b === '__' ? -1 : 0).forEach(pid => {
+      const p = prov(pid), g = grupos[pid], sub = g.reduce((s, i) => s + i.subtotal, 0); total += sub;
+      h += `<h2>${p ? esc(p.nombre) : 'Proveedor a definir'}</h2>${p && (p.contacto || p.tel) ? `<p class="p-nota">${esc([p.contacto, p.tel].filter(Boolean).join(' · '))}</p>` : ''}
+        <table class="p-t"><thead><tr><th>Material</th><th>Presentación</th><th class="n">Cantidad</th>${op.prec ? '<th class="n">Precio ref.</th><th class="n">Subtotal</th>' : ''}<th>Estado</th></tr></thead><tbody>
+        ${g.map(it => `<tr><td>${esc(it.nombre)}</td><td>${esc(it.pres)}</td><td class="n">${G.fmtQ(it.cant, 2)}</td>${op.prec ? `<td class="n">${it.precio == null ? 'a cotizar' : M(it.precio)}</td><td class="n">${it.precio == null ? '—' : M(it.subtotal)}</td>` : ''}<td>${it.real === 'parcial' ? 'Recibido parcial' : ESTADOS[it.real]}</td></tr>`).join('')}
+        ${op.prec ? `<tr class="sub"><td colspan="4">Subtotal estimado</td><td class="n">${M(sub)}</td><td></td></tr>` : ''}</tbody></table>`;
+    });
+    if (op.prec) h += `<table class="p-t"><tbody><tr class="tot"><td>Total estimado de materiales</td><td class="n">${M(total)}</td></tr></tbody></table>
+      <p class="p-nota">Precios de referencia según el último listado de cada proveedor. Los materiales los compra y paga el cliente directamente al proveedor; los precios finales los confirma cada proveedor.</p>`;
+    $('#print').innerHTML = h + '</div>';
+  }
+  let imprimiendo = false;
+  const opPDF = () => ({ prec: $('#o-prec').checked, pend: $('#o-pend').checked });
+  $('#pdf-ok').addEventListener('click', () => {
+    construirPDF(opPDF()); $('#dlg-pdf').close();
+    const t = document.title; document.title = `Lista de compra - ${obra.nombre} - ${G.hoy()}`;
+    imprimiendo = true; setTimeout(() => { window.print(); document.title = t; imprimiendo = false; }, 60);
+  });
+  $('#pdf-cancelar').addEventListener('click', () => $('#dlg-pdf').close());
+  $('#pdf-x').addEventListener('click', () => $('#dlg-pdf').close());
+  window.addEventListener('beforeprint', () => { if (!imprimiendo) construirPDF(opPDF()); });
+
+  /* ---------- Eventos ---------- */
+  document.addEventListener('change', e => {
+    const id = e.target.id;
+    if (id === 'sel-obra') { const o = G.getObra(e.target.value); if (o) { obra = o; G.setActual(o.id); f.etapa = f.pedEtapa = ''; herrClave = null; render(); } return; }
+    if (id === 'f-etapa') { f.etapa = e.target.value; renderTab(); return; }
+    if (id === 'f-estado') { f.estado = e.target.value; renderTab(); return; }
+    if (id === 'f-prov') { f.prov = e.target.value; renderTab(); return; }
+    if (id === 'f-pedetapa') { f.pedEtapa = e.target.value; renderTab(); return; }
+    if (id === 'f-cat') { f.cat = e.target.value; renderTab(); return; }
+    if (id === 'f-conp') { f.conPrecio = e.target.checked; renderTab(); return; }
+    if (id === 'f-hist') { f.hist = e.target.value; renderTab(); return; }
+    if (id === 'pg-prov') { pegado.prov = e.target.value; return; }
+    if (id === 'pg-fecha') { pegado.fecha = e.target.value; return; }
+    if (id === 'pg-texto') { pegado.texto = e.target.value; return; }
+    const k = e.target.dataset && e.target.dataset.k; if (k) aplicar(k, e.target.value);
+  });
+  document.addEventListener('input', e => { if (e.target.id === 'f-txt') { f.txt = e.target.value; renderTab(); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; e.preventDefault(); accion(b.dataset.act); });
+  window.addEventListener('storage', e => {
+    if (e.key === 'gdo.catalogo') { cat = G.getCatalogo(); render(); }
+    if (e.key === 'gdo.obra.' + obra.id) { obra = G.getObra(obra.id) || obra; render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

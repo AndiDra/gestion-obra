@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ayuda | Gestión de obra</title>
+<link rel="stylesheet" href="comun.css">
+<script src="catalogo_base.js"></script>
+<script src="comun.js"></script>
+<style>
+  .subnav {
+    position: sticky; top: var(--nav-h, 46px); z-index: 30; background: var(--bg);
+    display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 18px; flex-wrap: wrap;
+  }
+  .subnav a { padding: 9px 14px 6px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .subnav a:hover { color: var(--ink); }
+  .subnav a.activo { color: var(--ink); font-weight: 700; border-bottom-color: var(--mark); }
+  section.ay { margin-bottom: 40px; scroll-margin-top: calc(var(--nav-h, 46px) + 52px); }
+  section.ay > h2 { font-size: 24px; margin-bottom: 6px; }
+  section.ay > p.intro { color: var(--muted); max-width: 75ch; margin: 0 0 14px; }
+
+  /* Mapa */
+  .mapa { background: var(--surface); border: 2px solid var(--ink); padding: 10px; overflow-x: auto; }
+  .mapa svg { display: block; width: 100%; min-width: 820px; height: auto; font-family: var(--font); }
+  .mapa .n rect { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+  .mapa a.n:hover rect, .mapa a.n:focus rect { fill: var(--mark-soft); }
+  .mapa a.n:focus { outline: none; }
+  .mapa a.n:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+  .mapa .n .num { fill: var(--ink); }
+  .mapa .n .num-t { fill: var(--surface); font-weight: 700; font-size: 13px; }
+  .mapa .t { fill: var(--ink); font-weight: 700; font-size: 16px; }
+  .mapa .s { fill: var(--muted); font-size: 12.5px; }
+  .mapa .fut rect { fill: var(--surface-2); stroke: var(--muted); stroke-dasharray: 5 4; stroke-width: 1.5; }
+  .mapa .fut .t { fill: var(--muted); }
+  .mapa .out rect { fill: var(--mark-soft); stroke: var(--ink); stroke-width: 1.5; }
+  .mapa .base rect { fill: var(--surface-2); stroke: var(--ink); stroke-width: 2; }
+  .mapa .flecha { stroke: var(--ink); stroke-width: 1.8; fill: none; marker-end: url(#punta); }
+  .mapa .flecha.fut { stroke: var(--muted); stroke-dasharray: 5 4; marker-end: url(#punta-fut); }
+  .mapa .et { fill: var(--accent); font-size: 12px; font-weight: 700; }
+  .mapa .archivo rect { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .mapa .archivo text { fill: var(--muted); font-size: 12.5px; }
+  .mapa .archivo .t2 { fill: var(--ink); font-weight: 700; font-size: 13px; }
+  .leyenda { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .leyenda span::before { content: ""; display: inline-block; width: 18px; height: 12px; vertical-align: -1px; margin-right: 6px; border: 2px solid var(--ink); background: var(--surface); }
+  .leyenda .l-fut::before { border: 1.5px dashed var(--muted); background: var(--surface-2); }
+  .leyenda .l-out::before { background: var(--mark-soft); border-width: 1.5px; border-radius: 6px; }
+
+  /* Guía */
+  ol.pasos { list-style: none; padding: 0; margin: 0; counter-reset: paso; display: grid; gap: 12px; }
+  ol.pasos > li { counter-increment: paso; background: var(--surface); border: 1px solid var(--line); padding: 12px 14px 12px 62px; position: relative; }
+  ol.pasos > li::before {
+    content: counter(paso); position: absolute; left: 14px; top: 12px; width: 32px; height: 32px;
+    display: grid; place-items: center; border: 2px solid var(--ink); font-weight: 700;
+  }
+  ol.pasos h3 { font-size: 17px; margin-bottom: 4px; }
+  ol.pasos h3 a { font-size: 13px; font-weight: 400; margin-left: 8px; }
+  ol.pasos ul { margin: 6px 0 0; padding-left: 18px; }
+  ol.pasos li li { margin: 3px 0; max-width: 85ch; }
+  .consejos { background: var(--mark-soft); border-left: 4px solid var(--mark); padding: 10px 14px; margin-top: 16px; }
+  .consejos h3 { font-size: 16px; margin-bottom: 4px; }
+  .consejos ul { margin: 4px 0 0; padding-left: 18px; }
+  .consejos li { margin: 3px 0; }
+
+  /* Definiciones */
+  .def-herr { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .def-herr .in { border-color: var(--line); background: var(--surface); width: 280px; padding: 6px 8px; }
+  .grupo-def { background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px; }
+  .grupo-def h3 { padding: 8px 12px; border-bottom: 2px solid var(--ink); font-size: 16px; }
+  .grupo-def dl { margin: 0; display: grid; grid-template-columns: minmax(170px, 230px) 1fr; }
+  .grupo-def dt, .grupo-def dd { padding: 7px 12px; border-bottom: 1px solid var(--line-2); margin: 0; }
+  .grupo-def dt { font-weight: 700; }
+  .grupo-def dd { color: var(--ink); }
+  .grupo-def dd .donde { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  @media (max-width: 640px) { .grupo-def dl { grid-template-columns: 1fr; } .grupo-def dt { border-bottom: none; padding-bottom: 0; } }
+</style>
+</head>
+<body>
+<header id="gdo-nav"></header>
+<main class="pagina">
+  <div class="cabecera">
+    <div>
+      <span class="cejilla">KRAST Studio</span>
+      <h1>Ayuda</h1>
+      <p>Cómo se conecta todo, cómo usarlo paso a paso y qué significa cada término.</p>
+    </div>
+  </div>
+  <nav class="subnav" aria-label="Secciones de la ayuda">
+    <a href="#mapa">Mapa del recorrido</a><a href="#guia">Guía de uso</a><a href="#definiciones">Definiciones</a>
+  </nav>
+
+  <!-- ================= MAPA ================= -->
+  <section class="ay" id="mapa">
+    <h2>Mapa del recorrido</h2>
+    <p class="intro">El camino de una obra de punta a punta. Cada recuadro abre su módulo; las flechas muestran qué datos pasan de uno a otro.</p>
+    <div class="mapa">
+      <svg viewBox="0 0 1020 650" role="img" aria-labelledby="mapa-tit mapa-desc">
+        <title id="mapa-tit">Mapa del recorrido de una obra</title>
+        <desc id="mapa-desc">Obra y cliente pasa a Cómputo, Cómputo a Presupuesto y Presupuesto al PDF para el cliente. El Catálogo alimenta al Presupuesto con las recetas y a Compras con los precios. Presupuesto pasa los materiales por etapa a Compras, que genera los pedidos. Presupuesto pasa tareas y montos al Plan de trabajos, que avisa los encargos a Compras; el Catálogo le aporta rendimientos y puntos clave. Estructura, Trámites, Planos y Reuniones son módulos próximos.</desc>
+        <defs>
+          <marker id="punta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" style="fill:var(--ink)"/></marker>
+          <marker id="punta-fut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker>
+        </defs>
+
+        <!-- Fila 1: camino principal -->
+        <a class="n" href="presupuesto.html">
+          <rect x="20" y="30" width="190" height="92"/>
+          <text class="t" x="34" y="52">Obra y cliente</text>
+          <text class="s" x="34" y="80">Presupuesto › Datos de obra:</text>
+          <text class="s" x="34" y="98">cliente, ubicación, superficie</text>
+        </a>
+        <a class="n" href="computo.html">
+          <rect x="280" y="30" width="190" height="92"/>
+          <text class="t" x="294" y="52">Cómputo</text>
+          <text class="s" x="294" y="80">Planilla de locales y</text>
+          <text class="s" x="294" y="98">mediciones de cada tarea</text>
+        </a>
+        <a class="n" href="presupuesto.html">
+          <rect x="540" y="30" width="200" height="92"/>
+          <text class="t" x="554" y="52">Presupuesto</text>
+          <text class="s" x="554" y="80">Tareas por etapa, honorarios,</text>
+          <text class="s" x="554" y="98">materiales y adicionales</text>
+        </a>
+        <g class="out">
+          <rect x="820" y="44" width="180" height="64" rx="10"/>
+          <text class="t" x="910" y="72" text-anchor="middle" style="font-size:15px">PDF al cliente</text>
+          <text class="s" x="910" y="92" text-anchor="middle">presupuesto y cómputo</text>
+        </g>
+        <path class="flecha" d="M210 76 H276"/>
+        <text class="et" x="243" y="68" text-anchor="middle">la obra</text>
+        <path class="flecha" d="M470 76 H536"/>
+        <text class="et" x="503" y="68" text-anchor="middle">cantidades</text>
+        <path class="flecha" d="M740 76 H816"/>
+        <text class="et" x="778" y="68" text-anchor="middle">exportar</text>
+
+        <!-- Fila 2 -->
+        <a class="n" href="plan.html">
+          <rect x="280" y="200" width="190" height="80"/>
+          <text class="t" x="294" y="222">Plan de trabajos</text>
+          <text class="s" x="294" y="248">Cronograma, puntos clave</text>
+          <text class="s" x="294" y="265">y flujo de fondos</text>
+        </a>
+        <path class="flecha" d="M552 122 V160 H375 V196"/>
+        <text class="et" x="465" y="152" text-anchor="middle">tareas y montos</text>
+        <path class="flecha" d="M470 240 H536"/>
+        <text class="et" x="503" y="232" text-anchor="middle">encargos</text>
+
+        <a class="n" href="compras.html">
+          <rect x="540" y="200" width="160" height="80"/>
+          <text class="t" x="554" y="222">Compras</text>
+          <text class="s" x="554" y="248">Lista por etapa,</text>
+          <text class="s" x="554" y="265">estado y remitos</text>
+        </a>
+        <path class="flecha" d="M600 122 V196"/>
+        <text class="et" x="608" y="168">materiales por etapa</text>
+        <g class="out">
+          <rect x="820" y="208" width="180" height="64" rx="10"/>
+          <text class="t" x="910" y="236" text-anchor="middle" style="font-size:15px">Pedidos</text>
+          <text class="s" x="910" y="256" text-anchor="middle">WhatsApp y lista en PDF</text>
+        </g>
+        <path class="flecha" d="M700 240 H816"/>
+        <text class="et" x="758" y="232" text-anchor="middle">pendientes</text>
+
+        <!-- Fila 3: base -->
+        <a class="n base" href="catalogo.html">
+          <rect x="20" y="350" width="980" height="78"/>
+          <text class="t" x="34" y="372">Catálogo y listado de precios</text>
+          <text class="s" x="34" y="398">Insumos con presentación comercial, ítems con su receta de consumos y mano de obra,</text>
+          <text class="s" x="34" y="415">proveedores y precios con fecha. Se prepara una vez y sirve para todas las obras.</text>
+        </a>
+        <path class="flecha" d="M720 350 V126"/>
+        <text class="et" x="728" y="318">recetas → materiales</text>
+        <path class="flecha" d="M620 350 V284"/>
+        <path class="flecha" d="M375 350 V284"/>
+        <text class="et" x="367" y="310" text-anchor="end">rendimientos</text><text class="et" x="367" y="325" text-anchor="end">y puntos clave</text>
+        <text class="et" x="612" y="318" text-anchor="end">precio por proveedor</text>
+
+        <!-- Fila 4: próximos -->
+        <text class="s" x="20" y="470" style="font-weight:700;fill:var(--ink);font-size:13px">Próximos módulos</text>
+        <g class="fut"><rect x="20" y="482" width="230" height="64"/><text class="t" x="36" y="508">Trámites</text><text class="s" x="36" y="530">Usa los datos de la obra</text></g>
+        <g class="fut"><rect x="270" y="482" width="230" height="64"/><text class="t" x="286" y="508">Estructura</text><text class="s" x="286" y="530">Alimentará el cómputo</text></g>
+        <g class="fut"><rect x="520" y="482" width="230" height="64"/><text class="t" x="536" y="508">Planos</text><text class="s" x="536" y="530">Listado y avance de láminas</text></g>
+        <g class="fut"><rect x="770" y="482" width="230" height="64"/><text class="t" x="786" y="508">Reuniones y certificación</text><text class="s" x="786" y="530">Usa presupuesto y avance</text></g>
+
+        <!-- Archivos -->
+        <g class="archivo">
+          <rect x="20" y="580" width="480" height="52"/>
+          <text class="t2" x="36" y="602">obra_nombre.json</text>
+          <text x="36" y="621">Datos, cómputo, presupuesto, plan de trabajos y compras de una obra</text>
+          <rect x="520" y="580" width="480" height="52"/>
+          <text class="t2" x="536" y="602">catalogo.json</text>
+          <text x="536" y="621">Insumos, recetas, proveedores y precios: compartido por todas</text>
+        </g>
+      </svg>
+    </div>
+    <div class="leyenda"><span>Módulo disponible</span><span class="l-fut">Próximamente</span><span class="l-out">Resultado que sale de la app</span></div>
+  </section>
+
+  <!-- ================= GUÍA ================= -->
+  <section class="ay" id="guia">
+    <h2>Guía de uso</h2>
+    <p class="intro">El orden recomendado para una obra nueva. El paso 1 se hace una sola vez y después solo se actualizan precios.</p>
+    <ol class="pasos">
+      <li><h3>Preparar el catálogo<a href="catalogo.html">Abrir Catálogo</a></h3>
+        <ul>
+          <li>Revisá los insumos y sus presentaciones comerciales: el <b>contenido</b> (50 kg por bolsa, 144 ladrillos por pallet) es lo que permite redondear la compra.</li>
+          <li>Revisá las recetas de los ítems que más usás. Los marcados "planilla propia" salen de tus Excel; el resto son de referencia.</li>
+          <li>Si cobrás mano de obra por unidad (m², ml), cargala en cada ítem: el presupuesto la toma sola.</li>
+          <li>Los precios conviene cargarlos desde <a href="compras.html">Compras › Precios y proveedores</a>, pegando la lista del corralón.</li>
+          <li><b>Guardar</b> y elegí la carpeta <code>datos/</code> del repo: queda <code>catalogo.json</code>.</li>
+        </ul></li>
+      <li><h3>Crear la obra<a href="presupuesto.html">Abrir Presupuesto</a></h3>
+        <ul>
+          <li>Botón <b>Nueva</b> y completá <b>Datos de obra</b>: cliente, ubicación, superficie y condiciones que salen en el PDF.</li>
+          <li>Para comparar alternativas (por ejemplo, tradicional contra steel frame), usá <b>Duplicar</b>.</li>
+        </ul></li>
+      <li><h3>Armar etapas y tareas<a href="presupuesto.html">Abrir Presupuesto</a></h3>
+        <ul>
+          <li>Cada etapa elige su método: <b>cantidad × precio unitario</b> o <b>monto de etapa repartido en %</b> (como en Estudio 71).</li>
+          <li>Asigná a cada tarea un <b>ítem del catálogo</b> cuando lleve materiales: con eso se calculan solos.</li>
+          <li>Las tareas que son solo mano de obra pueden quedar sin ítem.</li>
+        </ul></li>
+      <li><h3>Medir<a href="computo.html">Abrir Cómputo</a></h3>
+        <ul>
+          <li>Cargá la <b>planilla de locales</b> con medidas interiores y m² de aberturas.</li>
+          <li>En cada tarea, agregá mediciones: directas (veces × largo × ancho × alto) o tomadas de un local (piso, muros netos, perímetro…).</li>
+          <li>Usá <b>veces negativas</b> para descontar vanos y vacíos.</li>
+        </ul></li>
+      <li><h3>Cerrar el presupuesto<a href="presupuesto.html">Abrir Presupuesto</a></h3>
+        <ul>
+          <li>En <b>Materiales</b>, revisá lo calculado. Podés fijar una cantidad o un precio solo para esa obra, y sumar artefactos o aberturas como materiales adicionales.</li>
+          <li>En <b>Honorarios y adicionales</b>: porcentaje, reparto entre conceptos, IVA, movilidad, seguro y cotización del dólar.</li>
+          <li>Mirá los avisos del rótulo: porcentajes que no suman 100 o materiales sin precio.</li>
+        </ul></li>
+      <li><h3>Enviar al cliente<a href="presupuesto.html">Abrir Presupuesto</a></h3>
+        <ul>
+          <li><b>Exportar PDF</b> y elegí qué mostrar: precios unitarios, detalle de materiales, desglose de honorarios, dólares.</li>
+          <li>Desde Cómputo podés exportar también la planilla de cómputo métrico.</li>
+        </ul></li>
+      <li><h3>Planificar la obra<a href="plan.html">Abrir Plan de trabajos</a></h3>
+        <ul>
+          <li>Cargá la <b>fecha de inicio</b> y usá <b>Encadenar todo en orden</b> para que cada tarea arranque cuando termina la anterior. Después ajustá las que pueden ir en paralelo con "Depende de".</li>
+          <li>Poné los <b>días</b> de cada tarea, o un <b>rendimiento</b> por día para que se calculen con la cantidad. Los días son hábiles, de lunes a viernes.</li>
+          <li>Cuando el plan esté acordado con el cliente, <b>Fijar línea base</b>: desde ahí ves cuánto se corre cada tarea.</li>
+          <li>En <b>Encargos anticipados</b>, asigná aberturas, muebles y mesadas a la tarea que los necesita y cuántas semanas antes hay que encargarlos.</li>
+          <li>Pasale al cliente el <b>flujo de fondos por quincena</b> en PDF para que sepa cuánta plata necesita y cuándo.</li>
+          <li>En obra: cargá el <b>inicio y fin real</b> de cada tarea y tildá los <b>puntos clave</b> antes de arrancarla.</li>
+        </ul></li>
+      <li><h3>Comprar<a href="compras.html">Abrir Compras</a></h3>
+        <ul>
+          <li>En <b>Lista de compra</b> elegí la etapa que viene: aparecen los materiales redondeados a su presentación y el proveedor más barato.</li>
+          <li>En <b>Pedidos</b>, copiá o mandá por WhatsApp el mensaje de cada proveedor y marcá <b>Pedido</b>.</li>
+          <li>Cuando llega a obra, cargá lo <b>recibido</b> y el remito. Si falta algo, queda como parcial.</li>
+          <li>Si el cliente quiere ver qué comprar, exportá la lista en PDF.</li>
+        </ul></li>
+      <li><h3>Guardar y subir al repo</h3>
+        <ul>
+          <li><b>Guardar</b> (obra) y <b>Guardar precios</b> (catálogo). El punto amarillo indica cambios sin guardar en archivo.</li>
+          <li><code>git add datos/ &amp;&amp; git commit -m "..." &amp;&amp; git push</code>. En otra compu: <b>Abrir archivo…</b>.</li>
+        </ul></li>
+    </ol>
+    <div class="consejos">
+      <h3>Consejos</h3>
+      <ul>
+        <li>Los números se escriben como en Argentina: <b>1.234,5</b>. También acepta 1234,5.</li>
+        <li>Con <b>Tab</b> pasás de una celda a la siguiente, como en Excel.</li>
+        <li>Todo se recalcula al salir de cada celda: no hay botón de "calcular".</li>
+        <li>Usá Chrome o Edge: ahí "Guardar" sobrescribe el mismo archivo sin preguntar.</li>
+        <li>Si dejás dos pestañas abiertas (por ejemplo, Cómputo y Presupuesto), se actualizan entre sí.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ================= DEFINICIONES ================= -->
+  <section class="ay" id="definiciones">
+    <h2>Definiciones</h2>
+    <p class="intro">Los términos que usa la herramienta, agrupados por módulo.</p>
+    <div class="def-herr"><input class="in" type="search" id="f-def" placeholder="Buscar un término…" aria-label="Buscar un término"><span class="muted" id="def-cuenta" style="font-size:13px"></span></div>
+    <div id="defs"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  GDO.nav('ayuda');
+  const esc = GDO.esc;
+  const DEF = [
+    ['Datos y archivos', [
+      ['Obra', 'Un proyecto con su cliente, cómputo, presupuesto y lista de compra. Se guarda en su propio archivo JSON.', 'Presupuesto, Cómputo, Compras'],
+      ['Catálogo', 'La base compartida por todas las obras: insumos, ítems con receta, rubros, proveedores y precios.', 'Catálogo, Compras'],
+      ['Archivo JSON', 'Archivo de texto con los datos. Es lo que guardás en la carpeta datos/ del repo y subís a GitHub.', ''],
+      ['Guardado en el navegador', 'Todo lo que escribís queda guardado automáticamente en el navegador mientras trabajás.', ''],
+      ['Cambios sin guardar', 'Punto amarillo: hay cambios que todavía no se escribieron en el archivo JSON. Se resuelve con Guardar.', ''],
+      ['Obra abierta', 'La obra con la que trabajan todos los módulos. Se cambia con el selector "Obra" de la barra.', '']
+    ]],
+    ['Catálogo', [
+      ['Insumo', 'Material que se compra: cemento, ladrillo, placa de yeso. Tiene unidad, presentación comercial y precio.', 'Catálogo › Insumos'],
+      ['Categoría', 'Agrupación de insumos (aglomerantes y áridos, mampuestos, steel frame…). Solo sirve para ordenar.', 'Catálogo › Insumos'],
+      ['Unidad del insumo', 'En qué se mide el consumo: kg, m³, ml, m², un, l.', 'Catálogo › Insumos'],
+      ['Presentación comercial', 'Cómo se vende: bolsa de 50 kg, pallet de 144, barra de 12 m. Los precios se cargan por presentación.', 'Catálogo › Insumos'],
+      ['Contenido', 'Cuántas unidades trae cada presentación. Con esto se calcula cuántas bolsas, pallets o barras comprar.', 'Catálogo › Insumos'],
+      ['Precio por unidad', 'Precio de la presentación dividido su contenido. Se usa para calcular el costo de las recetas.', 'Catálogo › Insumos'],
+      ['Ítem', 'Trabajo tipo con su unidad: muro de LH12 por m², hormigón en bases por m³. Se asigna a las tareas del presupuesto.', 'Catálogo › Ítems y recetas'],
+      ['Receta', 'Lista de insumos y cuánto consume cada uno por unidad del ítem. Equivale al análisis de consumos de un APU.', 'Catálogo › Ítems y recetas'],
+      ['Consumo', 'Cantidad de un insumo por unidad del ítem: 15,54 ladrillos por m² de muro. Incluye el desperdicio.', 'Catálogo › Ítems y recetas'],
+      ['Mano de obra por unidad', 'Precio de mano de obra del ítem por m², ml, etc. Si la tarea no tiene precio propio, usa este.', 'Catálogo › Ítems y recetas'],
+      ['Costo directo', 'Materiales más mano de obra por unidad del ítem, sin honorarios ni adicionales.', 'Catálogo › Ítems y recetas'],
+      ['Rubro', 'Agrupación de ítems según el orden de obra: preliminares, estructura, mampostería, revoques…', 'Catálogo › Rubros']
+    ]],
+    ['Cómputo', [
+      ['Local', 'Ambiente de la obra con sus medidas interiores: largo, ancho y alto.', 'Cómputo › Planilla de locales'],
+      ['Superficie de piso', 'Largo × ancho del local. Si no es rectangular, se carga a mano. También vale como superficie de cielorraso.', 'Cómputo › Planilla de locales'],
+      ['Perímetro', '2 × (largo + ancho). Sirve para zócalos y cálculos lineales. Se puede cargar a mano.', 'Cómputo › Planilla de locales'],
+      ['Aberturas', 'Metros cuadrados de puertas y ventanas que se descuentan de los muros del local.', 'Cómputo › Planilla de locales'],
+      ['Muros netos', 'Perímetro × alto menos aberturas. Para revoques, revestimientos y pinturas de paredes.', 'Cómputo › Planilla de locales'],
+      ['Medición', 'Una fila del cómputo de una tarea. Puede ser directa o tomada de un local.', 'Cómputo › Mediciones por tarea'],
+      ['Medición directa', 'Veces × largo × ancho × alto. Las medidas vacías no se usan: para m² se carga largo y alto.', 'Cómputo › Mediciones por tarea'],
+      ['Medición de un local', 'Toma una medida ya calculada del local (piso, cielorraso, muros netos, perímetro o volumen).', 'Cómputo › Mediciones por tarea'],
+      ['Veces', 'Cuántas veces se repite la medición. Con un número negativo, la fila descuenta.', 'Cómputo › Mediciones por tarea'],
+      ['Parcial', 'Resultado de una fila de medición. La suma de los parciales es la cantidad de la tarea.', 'Cómputo › Mediciones por tarea'],
+      ['Cantidad a mano', 'Cantidad escrita directamente en la tarea, sin mediciones. Se reemplaza al medir la tarea.', 'Presupuesto y Cómputo'],
+      ['Cómputo métrico', 'Planilla con la cantidad de cada tarea y el detalle de cómo se midió. Se exporta en PDF.', 'Cómputo › Exportar PDF'],
+      ['Artefacto', 'Inodoro, ducha, anafe, termotanque… Cada uno sabe qué bocas necesita: agua fría, caliente, desagüe, eléctrica o gas.', 'Cómputo › Instalaciones por local'],
+      ['Bocas del local', 'Suma de las bocas de sus artefactos más las bocas de luz y tomas generales. Se pueden usar como cantidad en una medición.', 'Cómputo › Instalaciones por local'],
+      ['Verificado antes de tapar', 'Control de que las instalaciones de un artefacto están colocadas y probadas antes de cerrar paredes o cielorrasos.', 'Cómputo › Instalaciones y Plan › Puntos clave']
+    ]],
+    ['Presupuesto', [
+      ['Etapa', 'Grupo de tareas que se ejecutan juntas (entrepiso, muros, sanitarios). Ordena el presupuesto y la compra.', 'Presupuesto › Tareas'],
+      ['Tarea', 'Un trabajo dentro de una etapa, con su código (1.a, 1.b…), unidad, cantidad y monto de mano de obra.', 'Presupuesto › Tareas'],
+      ['Cantidad × precio unitario', 'Método de etapa: el monto de cada tarea es su cantidad por el precio de mano de obra.', 'Presupuesto › Tareas'],
+      ['Monto de etapa repartido en %', 'Método de etapa: se fija el monto total de la etapa y cada tarea se lleva un porcentaje. Los % deben sumar 100.', 'Presupuesto › Tareas'],
+      ['Precio unitario de mano de obra', 'Lo que se cobra por unidad de la tarea. Si queda vacío, se usa el del ítem del catálogo.', 'Presupuesto › Tareas'],
+      ['Necesario', 'Cantidad exacta de un insumo según recetas y cantidades.', 'Presupuesto › Materiales'],
+      ['A comprar', 'Lo necesario redondeado hacia arriba a la presentación comercial (bolsas, pallets, barras).', 'Presupuesto › Materiales'],
+      ['Valor fijado para la obra', 'Cantidad o precio escrito a mano en Materiales. Reemplaza al calculado o al del catálogo solo en esa obra.', 'Presupuesto › Materiales'],
+      ['Materiales adicionales', 'Lo que no sale de una receta: artefactos, aberturas, griferías. Se cargan con cantidad y precio.', 'Presupuesto › Materiales'],
+      ['Honorarios', 'Porcentaje sobre la mano de obra (o sobre mano de obra y materiales). Es lo único que cobrás vos.', 'Presupuesto › Honorarios'],
+      ['Reparto de honorarios', 'Cómo se divide el monto de honorarios entre diseño, cómputo, cálculo, planos y dirección. Debe sumar 100%.', 'Presupuesto › Honorarios'],
+      ['Subtotal', 'Mano de obra + materiales + honorarios.', 'Presupuesto › Honorarios'],
+      ['Adicionales', 'IVA, movilidad, seguro u otros, como porcentaje del subtotal o monto fijo.', 'Presupuesto › Honorarios'],
+      ['Total', 'Subtotal más adicionales.', 'Presupuesto'],
+      ['Dólar de referencia', 'Cotización cargada a mano para mostrar el total y el m² en dólares. Todo se carga en pesos.', 'Presupuesto › Honorarios'],
+      ['Valor por m²', 'Total dividido la superficie cubierta de la obra.', 'Presupuesto'],
+      ['Rótulo', 'El recuadro lateral con el resumen de la obra, como el rótulo de una lámina. Muestra totales y avisos.', 'Presupuesto, Cómputo']
+    ]],
+    ['Plan de trabajos', [
+      ['Inicio de obra', 'Fecha desde la que se calcula todo el plan. Si está vacía, el plan arranca hoy.', 'Plan de trabajos'],
+      ['Días hábiles', 'De lunes a viernes. Las duraciones, desfases y fechas se cuentan así; los feriados no se descuentan.', 'Plan de trabajos'],
+      ['Duración', 'Días hábiles de una tarea. Se escribe a mano o se calcula con cantidad ÷ rendimiento.', 'Plan › Cronograma'],
+      ['Rendimiento', 'Cuánto se hace por día (ej. 15 m² de revoque). Puede venir del ítem del catálogo o cargarse en la tarea.', 'Plan › Cronograma y Catálogo'],
+      ['Gremio', 'Quién hace la tarea. Si no se carga, se propone según el rubro del ítem del catálogo.', 'Plan › Cronograma'],
+      ['Depende de', 'Tareas que tienen que terminar antes de que esta empiece. Se escriben sus códigos (1.a, 2.c).', 'Plan › Cronograma'],
+      ['Desfase', 'Días hábiles que se suman (espera, por ejemplo fragüe) o se restan (solapamiento) después de la tarea de la que depende.', 'Plan › Cronograma'],
+      ['Encadenar', 'Hace que cada tarea dependa de la anterior, en el orden del presupuesto.', 'Plan › Cronograma'],
+      ['Fecha real', 'Inicio o fin real de una tarea. Reemplaza al planificado y corre todo lo que depende de ella.', 'Plan › Cronograma'],
+      ['Demorada', 'Tarea que ya debería haber empezado o terminado según el plan y no tiene la fecha real cargada.', 'Plan de trabajos'],
+      ['Línea base', 'Foto de las fechas acordadas. Sirve para ver cuánto se corrió cada tarea y la obra.', 'Plan de trabajos'],
+      ['Desvío', 'Días hábiles de diferencia entre el fin estimado actual y el de la línea base.', 'Plan de trabajos'],
+      ['Encargo anticipado', 'Material adicional que se fabrica o importa y hay que pedir con semanas de anticipación al inicio de la tarea que lo necesita.', 'Plan › Encargos anticipados'],
+      ['Puntos clave', 'Lo que tiene que estar listo antes de arrancar una tarea. Vienen del ítem del catálogo y se pueden sumar propios.', 'Plan › Puntos clave'],
+      ['Flujo de fondos', 'Cuánta plata necesita el cliente en cada quincena: mano de obra según avance, materiales antes de cada tarea, honorarios y adicionales.', 'Plan › Flujo de fondos'],
+      ['Previo al inicio', 'Compras que hay que hacer antes de empezar la obra: materiales de las primeras tareas y adicionales sin tarea asignada.', 'Plan › Flujo de fondos'],
+      ['Inversión acumulada', 'Porcentaje del total de la obra pagado hasta cada quincena (curva de inversión).', 'Plan › Flujo de fondos']
+    ]],
+    ['Compras y precios', [
+      ['Proveedor', 'Corralón, ferretería o comercio al que se compra. Tiene contacto y teléfono para WhatsApp.', 'Compras › Proveedores'],
+      ['Listado de precios', 'Todos los precios cargados por proveedor y fecha. Se guarda en el catálogo y sirve para todas las obras.', 'Compras › Precios y proveedores'],
+      ['Precio vigente', 'El último precio cargado de un insumo para un proveedor.', 'Compras › Comparativa'],
+      ['Precio viejo', 'Precio vigente con más de 30 días. Se marca en rojo para pedir una cotización nueva.', 'Compras › Comparativa'],
+      ['Más barato', 'El proveedor con el menor precio vigente de un insumo. Es el que se propone por defecto en la lista de compra.', 'Compras'],
+      ['Precio del catálogo', 'El precio que usa el presupuesto. Se puede tomar del más barato con un botón.', 'Compras › Comparativa'],
+      ['Lista pegada', 'Texto copiado de la lista de un proveedor. La app separa descripción y precio y propone el insumo.', 'Compras › Cargar lista'],
+      ['Asociación', 'Relación guardada entre el texto de un proveedor y un insumo, para reconocerlo en la próxima lista.', 'Compras › Cargar lista'],
+      ['Lista de compra', 'Materiales de la obra por etapa, redondeados a su presentación, más los materiales adicionales.', 'Compras › Lista de compra'],
+      ['A pedir', 'Cantidad que se va a pedir de un ítem en una etapa. Vacía usa la calculada.', 'Compras › Lista de compra'],
+      ['Pendiente', 'Todavía no se pidió.', 'Compras › Lista de compra'],
+      ['Pedido', 'Se pidió al proveedor; queda la fecha del pedido.', 'Compras › Lista de compra'],
+      ['Recibido parcial', 'Llegó una parte de lo pedido.', 'Compras › Lista de compra'],
+      ['Recibido', 'Llegó todo a obra.', 'Compras › Lista de compra'],
+      ['Remito', 'Número del comprobante de entrega del proveedor.', 'Compras › Lista de compra'],
+      ['Precio de referencia', 'Importes de compras: solo orientan al cliente, que es quien paga los materiales.', 'Compras']
+    ]]
+  ];
+  function render(q) {
+    const t = (q || '').trim().toLowerCase(); let n = 0;
+    const h = DEF.map(([g, items]) => {
+      const fs = items.filter(([a, b]) => !t || (a + ' ' + b).toLowerCase().includes(t)); n += fs.length;
+      if (!fs.length) return '';
+      return `<div class="grupo-def"><h3>${esc(g)}</h3><dl>${fs.map(([a, b, d]) => `<dt>${esc(a)}</dt><dd>${esc(b)}${d ? `<span class="donde">${esc(d)}</span>` : ''}</dd>`).join('')}</dl></div>`;
+    }).join('');
+    document.getElementById('defs').innerHTML = h || '<div class="vacio">Ningún término coincide.</div>';
+    document.getElementById('def-cuenta').textContent = `${n} término${n === 1 ? '' : 's'}`;
+  }
+  document.getElementById('f-def').addEventListener('input', e => render(e.target.value));
+  render('');
+
+  // Marca la sección visible en la subnavegación
+  const links = [...document.querySelectorAll('.subnav a')];
+  const obs = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) links.forEach(a => a.classList.toggle('activo', a.getAttribute('href') === '#' + e.target.id));
+  }), { rootMargin: '-40% 0px -55% 0px' });
+  document.querySelectorAll('section.ay').forEach(s => obs.observe(s));
+})();
+</script>
+</body>
+</html>
